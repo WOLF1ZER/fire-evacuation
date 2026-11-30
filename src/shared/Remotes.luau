@@ -1,6 +1,5 @@
 --!strict
--- One place that defines every RemoteEvent.
--- The server creates them; clients wait for them.
+-- Every RemoteEvent in one place. The server creates them; clients wait for them.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -9,14 +8,13 @@ local FOLDER_NAME = "Remotes"
 
 local NAMES = {
 	-- server -> client
-	"PhaseChanged", -- (info: PhaseInfo)
-	"FireNodesInit", -- (nodes: { FireNodeInit })
-	"FireNodesChanged", -- (changes: { [number]: NodeState })
-	"FireNodesClear", -- ()
+	"WaveState", -- (state: WaveState)
 	"SafetyTip", -- (text: string, positive: boolean)
-	"Debrief", -- (payload: DebriefPayload)
+	"Notice", -- (text: string) big centre-screen announcement
+	"ProfileChanged", -- (snapshot: ProfileSnapshot)
 	-- client -> server
 	"SetCrouch", -- (crouching: boolean)
+	"BuyUpgrade", -- (id: UpgradeId)
 }
 
 local folder: Folder
@@ -45,11 +43,10 @@ local function get(name: string): RemoteEvent
 end
 
 return {
-	PhaseChanged = get("PhaseChanged"),
-	FireNodesInit = get("FireNodesInit"),
-	FireNodesChanged = get("FireNodesChanged"),
-	FireNodesClear = get("FireNodesClear"),
+	WaveState = get("WaveState"),
 	SafetyTip = get("SafetyTip"),
-	Debrief = get("Debrief"),
+	Notice = get("Notice"),
+	ProfileChanged = get("ProfileChanged"),
 	SetCrouch = get("SetCrouch"),
+	BuyUpgrade = get("BuyUpgrade"),
 }

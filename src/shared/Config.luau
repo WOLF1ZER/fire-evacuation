@@ -1,93 +1,105 @@
 --!strict
--- All tuning values live here, so balancing the game never means hunting through services.
+-- All tuning values in one place. Balancing the game = editing this file.
 
 local Config = {}
 
--- Round flow ---------------------------------------------------------------
-Config.MinPlayers = 1
-Config.IntermissionSeconds = 15
-Config.BriefingSeconds = 8
--- Calm "normal office" time before the fire starts (random between min and max).
-Config.NormalWorkMinSeconds = 20
-Config.NormalWorkMaxSeconds = 40
--- If nobody pulls the alarm, it goes off on its own after this many seconds of fire.
-Config.AutoAlarmDelaySeconds = 20
-Config.EvacuationSeconds = 180
-Config.DebriefSeconds = 12
+-- Maze ----------------------------------------------------------------------------
+-- The maze is generated from a grid. Cell (1,1) is next to the fire station.
+-- +Z points from the fire station (south) toward the fire core (north).
+Config.Maze = {
+	Width = 9, -- cells across (odd numbers look best, entrance is in the middle)
+	Depth = 12, -- cells from the fire station to the fire core
+	CellSize = 24, -- studs
+	WallHeight = 14,
+	WallThickness = 2,
+	DoorwayWidth = 10, -- gap in a wall between two connected cells
+	DoorHeight = 10,
+	-- Chance to knock out extra walls after carving, so it isn't a perfect maze (fewer dead ends).
+	LoopChance = 0.12,
+	-- How many dead ends become shelter rooms (with a fire door) and elevator traps.
+	Shelters = 12,
+	Elevators = 2,
+	-- Chance that a connection between two rooms gets a (possibly hot) door.
+	PassageDoorChance = 0.14,
+	-- Rebuild a brand new maze every N waves.
+	RebuildEveryWaves = 6,
+}
 
--- Map names inside ServerStorage.Maps, played in this order. Empty = every map in the folder.
-Config.MapRotation = {} :: { string }
+Config.Base = {
+	Depth = 70, -- studs of fire station area in front of the maze
+	SidePadding = 20,
+}
 
--- Movement -----------------------------------------------------------------
-Config.WalkSpeed = 16
-Config.CrouchWalkSpeed = 9
+-- Waves ---------------------------------------------------------------------------
+Config.Waves = {
+	CalmMinSeconds = 18,
+	CalmMaxSeconds = 28,
+	WarningSeconds = 6,
+	TickSeconds = 0.1,
+	-- The first waves of a new server are always easy, so new players can learn.
+	TutorialWaves = 2,
+}
 
--- Fire simulation --------------------------------------------------------------
-Config.FireTickSeconds = 0.5
--- Two fire nodes closer than this (studs) with nothing solid between them are neighbours.
-Config.NodeLinkDistance = 8
--- Chance per second that fire jumps to a neighbouring node (scaled by Flammability).
-Config.FireSpreadRate = 0.12
--- Chance per second that smoke drifts into a neighbouring node.
-Config.SmokeSpreadRate = 0.45
--- Multipliers for spreading through a CLOSED door. This is the "close doors behind you" lesson.
-Config.ClosedDoorFireFactor = 0.04
-Config.ClosedDoorSmokeFactor = 0.15
--- Fire doors (Attribute FireDoor = true) are even better when closed.
-Config.FireDoorFactor = 0.25
--- Seconds a node burns before it burns out (it keeps smoking afterwards).
-Config.BurnDurationSeconds = 60
--- A fire younger than this counts as "small" and can be put out with an extinguisher.
-Config.SmallFireSeconds = 12
--- Chance that the AI director starts a second fire near an exit, blocking it.
-Config.BlockExitChance = 0.35
+-- Smoke -----------------------------------------------------------------------------
+Config.Smoke = {
+	-- Exposure per second inside a smoke wave (100 = knocked out).
+	UprightPerSecond = 70,
+	CrouchedPerSecond = 6,
+	RecoveryPerSecond = 15,
+	-- Smoke waves float above this height, so crouching players stay in clean air.
+	ClearAirHeight = 3.5,
+}
 
--- Hazards ------------------------------------------------------------------
-Config.HazardTickSeconds = 0.25
-Config.HazardRadius = 6
--- Exposure points per second (100 = knocked out).
-Config.SmokeExposurePerSecond = 7
-Config.FireExposurePerSecond = 35
--- Crouching in smoke multiplies smoke exposure by this. "Stay low!"
-Config.CrouchSmokeFactor = 0.3
-Config.ExposureRecoveryPerSecond = 4
--- Seconds standing upright in smoke before the "stay low" tip and mistake fire.
-Config.UprightInSmokeGraceSeconds = 3
-Config.ReviveHoldSeconds = 2.5
-Config.ReviveExposure = 40
+-- Small fires that block corridors between waves.
+Config.Flares = {
+	Count = 8,
+	SmallChance = 0.7,
+	SmallRadius = 4,
+	BigRadius = 8,
+	SmallExposurePerSecond = 45,
+	MinRow = 3, -- no flare-ups right next to the fire station
+}
 
--- Interactions -----------------------------------------------------------------
-Config.HotDoorRadius = 10
-Config.DoorTweenSeconds = 0.35
-Config.ExtinguisherCharges = 6
-Config.ExtinguisherRange = 14
--- Cosine of the half-angle of the spray cone (0.8 is about 37 degrees).
-Config.ExtinguisherConeDot = 0.8
-Config.ExtinguisherCooldownSeconds = 0.6
+-- Players ---------------------------------------------------------------------------
+Config.Player = {
+	CaughtRespawnSeconds = 2.5,
+	ElevatorStuckSeconds = 7,
+	CrouchSpeedFactor = 0.55,
+}
 
--- Client visuals ---------------------------------------------------------------
-Config.VFXRenderDistance = 90
-Config.SmokeFogRadius = 20
+-- Pets -----------------------------------------------------------------------------
+Config.Pets = {
+	MaxInMaze = 32,
+	RespawnDelaySeconds = 8,
+	-- Coins paid right away for each pet brought back = its income x this.
+	DepositBonusMultiplier = 15,
+}
 
--- Audio. Upload your own sounds or pick some from the Creator Store, then paste the
--- asset IDs here ("rbxassetid://123..."). Empty strings are skipped.
+-- Doors ------------------------------------------------------------------------------
+Config.Doors = {
+	HotChance = 0.3, -- chance a closed passage door is hot each calm phase
+	TweenSeconds = 0.3,
+}
+
+-- Extinguisher --------------------------------------------------------------------------
+Config.Extinguisher = {
+	Range = 14,
+	ConeDot = 0.75, -- cos of half the spray angle
+	CooldownSeconds = 0.5,
+}
+
+-- Learning -----------------------------------------------------------------------------
+-- Coins for unlocking a Safety Card (first time a good lesson happens).
+Config.LessonBonusCoins = 100
+
+-- Audio: paste asset IDs ("rbxassetid://123") from the Creator Store. Empty = silent.
 Config.Sounds = {
 	Alarm = "",
-	FireLoop = "",
-	DoorOpen = "",
-	DoorClose = "",
-	Extinguisher = "",
-	StarEarned = "",
+	FireWave = "",
+	SmokeWave = "",
 }
 
--- Optional crouch animation asset ID ("rbxassetid://..."). Empty = camera-only crouch.
+-- Optional crouch animation ("rbxassetid://..."). Empty = camera-only crouch.
 Config.CrouchAnimationId = ""
-
--- Badge IDs from the Creator Hub. 0 = badge not created yet (skipped).
-Config.BadgeIds = {
-	FirstEscape = 0,
-	PerfectEvacuation = 0,
-	Hero = 0,
-}
 
 return Config

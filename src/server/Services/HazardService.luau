@@ -1,208 +1,246 @@
 --!strict
--- Smoke/fire exposure, crouching, knock-outs and teammate revives.
--- Nobody dies on screen: too much exposure "knocks you out" until a teammate helps you up
--- or the firefighters rescue you at the end of the round.
+-- Everything that can hurt players: smoke exposure, getting caught, flare-ups.
+-- Nobody dies: getting caught means "the firefighters carry you back to the station"
+-- and you lose the pets you were carrying.
+-- Also owns movement (walk speed from upgrades, crouching, being frozen).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
-local Types = require(ReplicatedStorage.Shared.Types)
-local RoundState = require(script.Parent.Parent.RoundState)
-local FireService = require(script.Parent.FireService)
+local Signal = require(ReplicatedStorage.Packages.Signal)
+local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
+local PlayerState = require(script.Parent.Parent.PlayerState)
+local DataService = require(script.Parent.DataService)
+local MazeService = require(script.Parent.MazeService)
 local SafetyEventService = require(script.Parent.SafetyEventService)
 
-local NodeState = Types.NodeState
-local PROMPT_NAME = "HelpUpPrompt"
+export type Cause = "Smoke" | "Fire"
+export type ExtinguishResult = "extinguished" | "tooBig" | "none"
+
+type Flare = { part: BasePart, small: boolean, radius: number }
 
 local HazardService = {}
 
-type Tracking = { uprightInSmoke: number, crouchedInSmoke: number, flaggedUpright: boolean, flaggedLow: boolean }
-local tracking: { [Player]: Tracking } = {}
+-- Fires (player: Player, cause: Cause) when someone gets caught.
+HazardService.Caught = Signal.new()
 
-local function getHumanoid(player: Player): (Humanoid?, BasePart?)
+local flares: { Flare } = {}
+local flareFolder: Folder? = nil
+
+-- Movement ------------------------------------------------------------------------------
+
+function HazardService.ApplyMovement(player: Player)
 	local character = player.Character
-	if not character then
-		return nil, nil
-	end
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	local root = character:FindFirstChild("HumanoidRootPart")
-	if humanoid and root and root:IsA("BasePart") then
-		return humanoid, root
-	end
-	return nil, nil
-end
-
-local function applyMovement(player: Player)
-	local humanoid = getHumanoid(player)
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not humanoid then
 		return
 	end
-	if player:GetAttribute("KnockedOut") == true then
+	local state = PlayerState.Get(player)
+	if state.knocked or PlayerState.IsFrozen(player) then
 		humanoid.WalkSpeed = 0
 		humanoid.JumpHeight = 0
-		humanoid.JumpPower = 0
 		return
 	end
-	humanoid.WalkSpeed = if player:GetAttribute("Crouching") == true then Config.CrouchWalkSpeed else Config.WalkSpeed
-	humanoid.JumpHeight = if player:GetAttribute("Crouching") == true then 0 else 7.2
-	humanoid.JumpPower = if player:GetAttribute("Crouching") == true then 0 else 50
+	local speed = Upgrades.WalkSpeed(DataService.GetUpgrade(player, "Speed"))
+	local crouching = player:GetAttribute("Crouching") == true
+	humanoid.WalkSpeed = if crouching then speed * Config.Player.CrouchSpeedFactor else speed
+	humanoid.JumpHeight = if crouching then 0 else 7.2
 end
 
-function HazardService.Revive(player: Player)
-	local p = RoundState.Get(player)
-	if p then
-		p.knockedOut = false
-	end
-	player:SetAttribute("KnockedOut", false)
-	player:SetAttribute("Exposure", Config.ReviveExposure)
-	local _, root = getHumanoid(player)
-	if root then
-		local prompt = root:FindFirstChild(PROMPT_NAME)
-		if prompt then
-			prompt:Destroy()
-		end
-	end
-	applyMovement(player)
-end
-
-function HazardService.KnockOut(player: Player)
-	local p = RoundState.Get(player)
-	if not p or p.knockedOut or p.escaped then
-		return
-	end
-	p.knockedOut = true
-	player:SetAttribute("KnockedOut", true)
-	player:SetAttribute("Crouching", false)
-	applyMovement(player)
-	SafetyEventService.Record(player, "KnockedOut")
-
-	local _, root = getHumanoid(player)
-	if not root then
-		return
-	end
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = PROMPT_NAME
-	prompt.ActionText = "Help up"
-	prompt.ObjectText = player.DisplayName
-	prompt.HoldDuration = Config.ReviveHoldSeconds
-	prompt.MaxActivationDistance = 8
-	prompt.RequiresLineOfSight = false
-	prompt.Parent = root
-	prompt.Triggered:Connect(function(helper: Player)
-		if helper == player or not RoundState.IsActive(helper) then
-			return
-		end
-		local state = RoundState.Get(player)
-		if state and state.knockedOut then
-			HazardService.Revive(player)
-			SafetyEventService.Record(helper, "HelpedTeammate")
+function HazardService.Freeze(player: Player, seconds: number)
+	local state = PlayerState.Get(player)
+	state.frozenUntil = math.max(state.frozenUntil, os.clock() + seconds)
+	HazardService.ApplyMovement(player)
+	task.delay(seconds + 0.05, function()
+		if player.Parent then
+			HazardService.ApplyMovement(player)
 		end
 	end)
 end
 
-local function step(dt: number)
-	if not FireService.IsRunning() then
+function HazardService.SendToStation(player: Player)
+	local maze = MazeService.Get()
+	local character = player.Character
+	if maze and character then
+		local offset = Vector3.new(math.random(-8, 8), 0, math.random(-6, 6))
+		character:PivotTo(maze.spawnCFrame + offset)
+	end
+end
+
+-- Getting caught ---------------------------------------------------------------------------
+
+function HazardService.Catch(player: Player, cause: Cause)
+	local state = PlayerState.Get(player)
+	if state.knocked or not PlayerState.IsActive(player) then
 		return
 	end
-	for player, p in RoundState.participants do
-		if p.escaped or p.knockedOut then
-			continue
-		end
-		local _, root = getHumanoid(player)
-		if not root then
-			continue
-		end
+	state.knocked = true
+	player:SetAttribute("KnockedOut", true)
+	player:SetAttribute("Crouching", false)
+	HazardService.ApplyMovement(player)
+	SafetyEventService.Record(player, if cause == "Smoke" then "CaughtBySmoke" else "CaughtByFire")
+	HazardService.Caught:Fire(player, cause)
 
-		local t = tracking[player]
-		if not t then
-			t = { uprightInSmoke = 0, crouchedInSmoke = 0, flaggedUpright = false, flaggedLow = false }
-			tracking[player] = t
+	task.delay(Config.Player.CaughtRespawnSeconds, function()
+		if player.Parent == nil then
+			return
 		end
+		HazardService.SendToStation(player)
+		state.knocked = false
+		state.frozenUntil = 0
+		player:SetAttribute("KnockedOut", false)
+		player:SetAttribute("Exposure", 0)
+		HazardService.ApplyMovement(player)
+	end)
+end
 
-		local exposure = (player:GetAttribute("Exposure") :: number?) or 0
-		local crouching = player:GetAttribute("Crouching") == true
-		local hazard = FireService.GetHazardAt(root.Position, Config.HazardRadius)
+-- Adds smoke exposure; returns true if the player got caught.
+function HazardService.AddExposure(player: Player, amount: number, cause: Cause): boolean
+	local exposure = ((player:GetAttribute("Exposure") :: number?) or 0) + amount
+	exposure = math.clamp(exposure, 0, 100)
+	player:SetAttribute("Exposure", exposure)
+	if exposure >= 100 then
+		HazardService.Catch(player, cause)
+		return true
+	end
+	return false
+end
 
-		if hazard == NodeState.Burning then
-			exposure += Config.FireExposurePerSecond * dt
-		elseif hazard == NodeState.Smoke then
-			if crouching then
-				exposure += Config.SmokeExposurePerSecond * Config.CrouchSmokeFactor * dt
-				t.crouchedInSmoke += dt
-				if not t.flaggedLow and t.crouchedInSmoke >= 2 then
-					t.flaggedLow = true
-					SafetyEventService.Record(player, "StayedLow")
-				end
-			else
-				exposure += Config.SmokeExposurePerSecond * dt
-				t.uprightInSmoke += dt
-				if not t.flaggedUpright and t.uprightInSmoke >= Config.UprightInSmokeGraceSeconds then
-					t.flaggedUpright = true
-					SafetyEventService.Record(player, "StoodInSmoke")
+-- Flare-ups (small fires blocking corridors between waves) --------------------------------------
+
+local function makeFlare(position: Vector3, small: boolean): Flare
+	local radius = if small then Config.Flares.SmallRadius else Config.Flares.BigRadius
+	local p = Instance.new("Part")
+	p.Name = if small then "SmallFire" else "BigFire"
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.Shape = Enum.PartType.Cylinder
+	p.Size = Vector3.new(0.4, radius * 2, radius * 2)
+	p.CFrame = CFrame.new(position + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	p.Material = Enum.Material.Neon
+	p.Color = if small then Color3.fromRGB(255, 150, 40) else Color3.fromRGB(255, 70, 20)
+	p.Transparency = 0.3
+	local fire = Instance.new("Fire")
+	fire.Size = if small then 6 else 16
+	fire.Heat = if small then 8 else 18
+	fire.Parent = p
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 140, 50)
+	light.Range = radius * 3
+	light.Brightness = 2
+	light.Parent = p
+	p.Parent = flareFolder
+	return { part = p, small = small, radius = radius }
+end
+
+function HazardService.ClearFlares()
+	for _, flare in flares do
+		flare.part:Destroy()
+	end
+	table.clear(flares)
+end
+
+function HazardService.SpawnFlares()
+	HazardService.ClearFlares()
+	local maze = MazeService.Get()
+	if not maze then
+		return
+	end
+	if not flareFolder or flareFolder.Parent == nil then
+		local folder = Instance.new("Folder")
+		folder.Name = "Flares"
+		folder.Parent = workspace
+		flareFolder = folder
+	end
+	local candidates = {}
+	for _, cell in maze.normalCells do
+		if cell.y >= Config.Flares.MinRow then
+			table.insert(candidates, cell)
+		end
+	end
+	for _ = 1, math.min(Config.Flares.Count, #candidates) do
+		local i = math.random(1, #candidates)
+		local cell = table.remove(candidates, i) :: any
+		local small = math.random() < Config.Flares.SmallChance
+		local jitter = Vector3.new(math.random(-4, 4), 0, math.random(-4, 4))
+		table.insert(flares, makeFlare(MazeService.CellCenter(cell) + jitter, small))
+	end
+end
+
+-- Spray in a cone. Small fires go out, big ones don't.
+function HazardService.Extinguish(origin: Vector3, direction: Vector3): ExtinguishResult
+	local result: ExtinguishResult = "none"
+	local dir = Vector3.new(direction.X, 0, direction.Z).Unit
+	for i = #flares, 1, -1 do
+		local flare = flares[i]
+		local offset = flare.part.Position - origin
+		offset = Vector3.new(offset.X, 0, offset.Z)
+		local dist = offset.Magnitude
+		if dist <= Config.Extinguisher.Range + flare.radius then
+			local facing = dist < 0.01 or offset.Unit:Dot(dir) >= Config.Extinguisher.ConeDot
+			if facing then
+				if flare.small then
+					flare.part:Destroy()
+					table.remove(flares, i)
+					result = "extinguished"
+				elseif result == "none" then
+					result = "tooBig"
 				end
 			end
-		else
-			exposure -= Config.ExposureRecoveryPerSecond * dt
-		end
-
-		exposure = math.clamp(exposure, 0, 100)
-		player:SetAttribute("Exposure", exposure)
-		if exposure >= 100 then
-			HazardService.KnockOut(player)
 		end
 	end
+	return result
 end
 
-function HazardService.BeginRound()
-	table.clear(tracking)
-	for player in RoundState.participants do
-		player:SetAttribute("Exposure", 0)
-		player:SetAttribute("KnockedOut", false)
-		player:SetAttribute("Escaped", false)
-		player:SetAttribute("Crouching", false)
-		applyMovement(player)
+local function flareStep(dt: number)
+	if #flares == 0 then
+		return
 	end
-end
-
-function HazardService.EndRound()
-	table.clear(tracking)
 	for _, player in Players:GetPlayers() do
-		player:SetAttribute("Exposure", 0)
-		player:SetAttribute("KnockedOut", false)
-		player:SetAttribute("Escaped", false)
-		player:SetAttribute("Crouching", false)
+		if not PlayerState.IsActive(player) then
+			continue
+		end
+		local root = PlayerState.GetRoot(player) :: BasePart
+		for _, flare in flares do
+			local offset = root.Position - flare.part.Position
+			if Vector3.new(offset.X, 0, offset.Z).Magnitude <= flare.radius and math.abs(offset.Y) < 8 then
+				if flare.small then
+					HazardService.AddExposure(player, Config.Flares.SmallExposurePerSecond * dt, "Fire")
+				else
+					HazardService.Catch(player, "Fire")
+				end
+				break
+			end
+		end
 	end
 end
+
+-- Lifecycle ------------------------------------------------------------------------------------
 
 function HazardService.Init()
 	Remotes.SetCrouch.OnServerEvent:Connect(function(player: Player, crouching: unknown)
-		if typeof(crouching) ~= "boolean" then
-			return
-		end
-		if player:GetAttribute("KnockedOut") == true then
+		if typeof(crouching) ~= "boolean" or PlayerState.Get(player).knocked then
 			return
 		end
 		player:SetAttribute("Crouching", crouching)
-		applyMovement(player)
+		HazardService.ApplyMovement(player)
 	end)
 
 	local function onCharacter(player: Player, character: Model)
+		local state = PlayerState.Get(player)
+		state.knocked = false
+		state.frozenUntil = 0
+		table.clear(state.carrying)
 		player:SetAttribute("Crouching", false)
-		local humanoid = character:WaitForChild("Humanoid", 10)
-		if humanoid and humanoid:IsA("Humanoid") then
-			applyMovement(player)
-			humanoid.Died:Connect(function()
-				-- Falling off the map etc. counts as "rescued by firefighters".
-				local p = RoundState.Get(player)
-				if p and not p.escaped then
-					p.knockedOut = true
-				end
-			end)
-		end
+		player:SetAttribute("KnockedOut", false)
+		player:SetAttribute("Exposure", 0)
+		player:SetAttribute("Carrying", 0)
+		character:WaitForChild("Humanoid", 10)
+		HazardService.ApplyMovement(player)
 	end
-
 	local function onPlayer(player: Player)
 		player.CharacterAdded:Connect(function(character)
 			onCharacter(player, character)
@@ -215,16 +253,22 @@ function HazardService.Init()
 	for _, player in Players:GetPlayers() do
 		onPlayer(player)
 	end
-	Players.PlayerRemoving:Connect(function(player)
-		tracking[player] = nil
-	end)
+	-- Upgrades load asynchronously; re-apply speed once the profile is there.
+	DataService.ProfileLoaded:Connect(HazardService.ApplyMovement)
 end
 
 function HazardService.Start()
 	task.spawn(function()
 		while true do
-			local dt = task.wait(Config.HazardTickSeconds)
-			step(dt)
+			local dt = task.wait(0.2)
+			flareStep(dt)
+			-- Exposure slowly recovers when not in smoke (WaveService adds smoke).
+			for _, player in Players:GetPlayers() do
+				local exposure = (player:GetAttribute("Exposure") :: number?) or 0
+				if exposure > 0 and not PlayerState.Get(player).knocked and player:GetAttribute("InSmoke") ~= true then
+					player:SetAttribute("Exposure", math.max(0, exposure - Config.Smoke.RecoveryPerSecond * dt))
+				end
+			end
 		end
 	end)
 end

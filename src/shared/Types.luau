@@ -1,57 +1,46 @@
 --!strict
 -- Shared types used by both server and client.
 
-export type RoundPhase = "Intermission" | "Briefing" | "NormalWork" | "Evacuation" | "Debrief"
+export type Element = "Fire" | "Smoke"
 
-export type PhaseInfo = {
-	phase: RoundPhase,
-	endsAt: number?, -- workspace:GetServerTimeNow() timestamp, nil = no timer
-	mapName: string?,
-	alarm: boolean?,
+export type WavePhase = "Calm" | "Warning" | "Wave" | "Rebuild"
+
+-- Broadcast to clients whenever the wave cycle changes.
+export type WaveState = {
+	phase: WavePhase,
+	waveNumber: number,
+	endsAt: number?, -- workspace:GetServerTimeNow() timestamp (Calm / Warning)
+	waveId: string?, -- key into WaveTypes (Warning / Wave)
+	-- Wave movement (Wave phase). Clients animate locally from these numbers.
+	startTime: number?,
+	startZ: number?, -- front position when the wave starts (north end)
+	speed: number?, -- studs per second toward -Z
+	thickness: number?,
+	xMin: number?,
+	xMax: number?,
 }
-
--- Fire node states, sent to clients as numbers to keep packets small.
-export type NodeState = number
-local NodeState = {
-	Clear = 0,
-	Smoke = 1,
-	Burning = 2,
-	BurntOut = 3, -- no flames left, but still smoky
-}
-
-export type FireNodeInit = { id: number, position: Vector3 }
 
 export type SafetyEventKind =
-	-- good actions
-	"PulledAlarm"
-	| "ClosedDoorBehind"
-	| "CheckedHotDoor"
+	-- good actions (unlock Safety Cards + bonus coins)
+	"ShelteredBehindDoor"
 	| "StayedLow"
+	| "CheckedHotDoor"
 	| "ExtinguishedSmallFire"
-	| "HelpedTeammate"
-	| "ReachedAssembly"
-	-- mistakes
+	-- mistakes (still unlock a card: you learn from mistakes!)
 	| "OpenedHotDoor"
 	| "UsedElevator"
-	| "GrabbedBelongings"
-	| "StoodInSmoke"
+	| "CaughtBySmoke"
+	| "CaughtByFire"
 	| "FoughtLargeFire"
-	| "KnockedOut"
 
-export type DebriefLine = { kind: SafetyEventKind, title: string, tip: string, count: number }
+export type UpgradeId = "Speed" | "Carry" | "Mask" | "Extinguisher"
 
-export type DebriefPayload = {
-	mapName: string,
-	escaped: boolean,
-	escapeSeconds: number?,
-	stars: number,
-	xpEarned: number,
-	totalXp: number,
-	rank: string,
-	good: { DebriefLine },
-	mistakes: { DebriefLine },
+-- What the client needs to draw the shop, pet index and safety cards.
+export type ProfileSnapshot = {
+	upgrades: { [string]: number },
+	pets: { [string]: number },
+	lessons: { [string]: boolean },
+	rescued: number,
 }
 
-return {
-	NodeState = NodeState,
-}
+return {}

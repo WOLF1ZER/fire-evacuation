@@ -1,5 +1,5 @@
 --!strict
--- Alarm sound + pulsing red tint while evacuating.
+-- Alarm sound + pulsing red tint during the warning and while the wave passes.
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,7 +25,7 @@ function AlarmController.Start()
 		local s = Instance.new("Sound")
 		s.SoundId = Config.Sounds.Alarm
 		s.Looped = true
-		s.Volume = 0.5
+		s.Volume = 0.4
 		s.Parent = SoundService
 		sound = s
 	end
@@ -50,15 +50,15 @@ function AlarmController.Start()
 				local t = 0
 				while active and token == myToken do
 					t += task.wait()
-					local pulse = (math.sin(t * 5) + 1) / 2
-					tint.TintColor = Color3.new(1, 1 - 0.25 * pulse, 1 - 0.25 * pulse)
+					local pulse = (math.sin(t * 6) + 1) / 2
+					tint.TintColor = Color3.new(1, 1 - 0.3 * pulse, 1 - 0.3 * pulse)
 				end
 			end)
 		end
 	end
 
-	Remotes.PhaseChanged.OnClientEvent:Connect(function(info: Types.PhaseInfo)
-		setActive(info.phase == "Evacuation")
+	Remotes.WaveState.OnClientEvent:Connect(function(state: Types.WaveState)
+		setActive(state.phase == "Warning" or state.phase == "Wave")
 	end)
 end
 

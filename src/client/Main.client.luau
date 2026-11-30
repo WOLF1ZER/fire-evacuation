@@ -9,10 +9,10 @@ local Controllers = script.Parent:WaitForChild("Controllers")
 
 local ORDER = {
 	"HUDController",
-	"FireVFXController",
+	"WaveVFXController",
 	"AlarmController",
 	"CrouchController",
-	"DebriefController",
+	"MenuController",
 }
 
 for _, name in ORDER do

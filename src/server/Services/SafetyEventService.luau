@@ -1,52 +1,64 @@
 --!strict
--- The event bus for every safety action or mistake.
--- Scoring, quests, the AI fire director (and later the Blaze player) all listen here.
+-- The event stream for every safety action or mistake.
+-- Unlocks Safety Cards, pays the learning bonus, shows tips, and lets other systems
+-- (like the wave director) react to how players are doing.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Signal = require(ReplicatedStorage.Packages.Signal)
+local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local SafetyLessons = require(ReplicatedStorage.Shared.SafetyLessons)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
-local RoundState = require(script.Parent.Parent.RoundState)
+local DataService = require(script.Parent.DataService)
 
 local SafetyEventService = {}
 
 -- Fires (player: Player, kind: SafetyEventKind)
 SafetyEventService.Recorded = Signal.new()
 
-local tipsShown: { [Player]: { [string]: boolean } } = {}
+-- Don't spam the same tip: show it again only after this many seconds.
+local TIP_COOLDOWN = 45
+local lastTip: { [Player]: { [string]: number } } = {}
 
 function SafetyEventService.Record(player: Player, kind: Types.SafetyEventKind)
-	if RoundState.Get(player) == nil then
-		return
-	end
 	local lesson = SafetyLessons[kind]
 	if not lesson then
 		warn(`[SafetyEvent] Unknown kind {kind}`)
 		return
 	end
-
 	SafetyEventService.Recorded:Fire(player, kind)
 
-	local shown = tipsShown[player]
-	if not shown then
-		shown = {}
-		tipsShown[player] = shown
+	if DataService.UnlockLesson(player, kind) then
+		local text = `📘 New Safety Card: "{lesson.card}"`
+		if not lesson.isMistake then
+			DataService.AddCoins(player, Config.LessonBonusCoins)
+			text ..= ` +{Config.LessonBonusCoins} coins!`
+		end
+		Remotes.Notice:FireClient(player, text)
 	end
-	if not (lesson.tipOnce and shown[kind]) then
-		shown[kind] = true
+
+	local times = lastTip[player]
+	if not times then
+		times = {}
+		lastTip[player] = times
+	end
+	local now = os.clock()
+	if now - (times[kind] or -math.huge) >= TIP_COOLDOWN then
+		times[kind] = now
 		Remotes.SafetyTip:FireClient(player, lesson.tip, not lesson.isMistake)
 	end
 end
 
--- Neutral messages that are not scored (e.g. "the door feels cool").
+-- Unscored messages ("the door feels cool").
 function SafetyEventService.Tip(player: Player, text: string, positive: boolean?)
 	Remotes.SafetyTip:FireClient(player, text, positive ~= false)
 end
 
-function SafetyEventService.ResetRound()
-	table.clear(tipsShown)
+function SafetyEventService.Init()
+	game:GetService("Players").PlayerRemoving:Connect(function(player)
+		lastTip[player] = nil
+	end)
 end
 
 return SafetyEventService

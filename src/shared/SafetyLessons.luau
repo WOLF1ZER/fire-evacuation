@@ -1,110 +1,70 @@
 --!strict
--- Every action the game reacts to, with the fire-safety lesson behind it.
--- Text is written for a young audience: short, clear, positive.
+-- Every safety action or mistake the game reacts to, written for a young audience.
+-- The first time each one happens, the player unlocks its Safety Card.
 
 local Types = require(script.Parent.Types)
 
 export type Lesson = {
-	title: string,
-	tip: string,
-	points: number,
+	card: string, -- Safety Card title
+	tip: string, -- toast text when it happens
 	isMistake: boolean,
-	-- Show the in-game tip only the first time this happens in a round.
-	tipOnce: boolean,
+	order: number, -- display order in the Safety Cards menu
 }
 
 local Lessons: { [Types.SafetyEventKind]: Lesson } = {
-	PulledAlarm = {
-		title = "Raised the alarm",
-		tip = "Pulling the fire alarm warns everyone in the building.",
-		points = 50,
+	ShelteredBehindDoor = {
+		card = "Closed doors stop fire",
+		tip = "🛡️ You closed the fire door and the fire couldn't get in!",
 		isMistake = false,
-		tipOnce = true,
-	},
-	ClosedDoorBehind = {
-		title = "Closed doors behind you",
-		tip = "Closed doors slow down fire and smoke a lot!",
-		points = 10,
-		isMistake = false,
-		tipOnce = true,
-	},
-	CheckedHotDoor = {
-		title = "Checked a door before opening",
-		tip = "A hot door means fire on the other side. Find another way!",
-		points = 30,
-		isMistake = false,
-		tipOnce = true,
+		order = 1,
 	},
 	StayedLow = {
-		title = "Stayed low in smoke",
-		tip = "Clean air is near the floor. Crouch when there's smoke!",
-		points = 30,
+		card = "Stay low under smoke",
+		tip = "💨 Great crouching! Clean air is near the floor.",
 		isMistake = false,
-		tipOnce = true,
+		order = 2,
+	},
+	CheckedHotDoor = {
+		card = "Feel doors before opening",
+		tip = "🌡️ Hot door = fire behind it. Find another way!",
+		isMistake = false,
+		order = 3,
 	},
 	ExtinguishedSmallFire = {
-		title = "Put out a small fire",
-		tip = "Extinguishers only work on small fires that just started.",
-		points = 40,
+		card = "Extinguishers are for SMALL fires",
+		tip = "🧯 Small fire out! Only use extinguishers on small fires.",
 		isMistake = false,
-		tipOnce = true,
+		order = 4,
 	},
-	HelpedTeammate = {
-		title = "Helped a teammate",
-		tip = "Helping others get out makes you a real hero!",
-		points = 60,
-		isMistake = false,
-		tipOnce = false,
-	},
-	ReachedAssembly = {
-		title = "Reached the assembly point",
-		tip = "Always go to the meeting point so everyone knows you're safe.",
-		points = 100,
-		isMistake = false,
-		tipOnce = true,
-	},
-
 	OpenedHotDoor = {
-		title = "Opened a hot door",
-		tip = "Feel a door with the back of your hand first. Hot = don't open!",
-		points = -40,
+		card = "Never open a hot door",
+		tip = "Ouch! That door was hot. Feel doors first with the back of your hand (F).",
 		isMistake = true,
-		tipOnce = true,
+		order = 5,
 	},
 	UsedElevator = {
-		title = "Tried to use the elevator",
-		tip = "Never use elevators in a fire. Always take the stairs!",
-		points = -50,
+		card = "Never use elevators in a fire",
+		tip = "The elevator got stuck! In a real fire ALWAYS take the stairs.",
 		isMistake = true,
-		tipOnce = true,
+		order = 6,
 	},
-	GrabbedBelongings = {
-		title = "Went back for belongings",
-		tip = "Leave your things behind. Nothing is worth more than you!",
-		points = -30,
+	CaughtBySmoke = {
+		card = "Smoke is the biggest danger",
+		tip = "Too much smoke! Next time CROUCH (C) when smoke comes.",
 		isMistake = true,
-		tipOnce = true,
+		order = 7,
 	},
-	StoodInSmoke = {
-		title = "Walked upright in smoke",
-		tip = "Smoke rises. Crouch down to breathe cleaner air!",
-		points = -20,
+	CaughtByFire = {
+		card = "Hide behind a closed door",
+		tip = "The fire got you! Find a SHELTER and CLOSE the door before it arrives.",
 		isMistake = true,
-		tipOnce = true,
+		order = 8,
 	},
 	FoughtLargeFire = {
-		title = "Tried to fight a big fire",
-		tip = "Big fires are for firefighters. Get out and stay out!",
-		points = -30,
+		card = "Big fires are for firefighters",
+		tip = "That fire is too big for an extinguisher. Go around it!",
 		isMistake = true,
-		tipOnce = true,
-	},
-	KnockedOut = {
-		title = "Breathed too much smoke",
-		tip = "Smoke is the most dangerous part of a fire. Stay low and move fast.",
-		points = -20,
-		isMistake = true,
-		tipOnce = true,
+		order = 9,
 	},
 }
 

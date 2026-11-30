@@ -1,18 +1,22 @@
 --!strict
 -- Server entry point: loads every service, runs Init() on all of them, then Start().
 
+local Players = game:GetService("Players")
+
+local EmergencyNumbers = require(script.Parent.EmergencyNumbers)
+
 local Services = script.Parent:WaitForChild("Services")
 
 -- Order matters: a service may only use services listed before it during Init().
 local ORDER = {
 	"DataService",
 	"SafetyEventService",
-	"MapService",
-	"FireService",
+	"MazeService",
 	"HazardService",
+	"PetService",
 	"InteractionService",
-	"ScoringService",
-	"RoundService",
+	"UpgradeService",
+	"WaveService",
 }
 
 local loaded: { any } = {}
@@ -32,4 +36,13 @@ for _, service in loaded do
 	end
 end
 
-print("[Server] Fire Evacuation started")
+-- The real-life emergency number for each player's country (shown in the Safety Cards menu).
+local function onPlayer(player: Player)
+	player:SetAttribute("EmergencyNumber", EmergencyNumbers.ForPlayer(player))
+end
+Players.PlayerAdded:Connect(onPlayer)
+for _, player in Players:GetPlayers() do
+	task.spawn(onPlayer, player)
+end
+
+print("[Server] Fire Rescue Maze started")

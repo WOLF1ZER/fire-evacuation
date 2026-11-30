@@ -1,178 +1,148 @@
 --!strict
--- Everything players can interact with on a map: doors, alarm pull stations,
--- extinguishers, elevators and "tempting" belongings.
+-- Doors (normal ones can be HOT; shelter fire doors keep fire out), elevator traps,
+-- and the extinguisher tool.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local MapContract = require(ReplicatedStorage.Shared.MapContract)
-local Signal = require(ReplicatedStorage.Packages.Signal)
 local Trove = require(ReplicatedStorage.Packages.Trove)
-local RoundState = require(script.Parent.Parent.RoundState)
-local FireService = require(script.Parent.FireService)
-local MapService = require(script.Parent.MapService)
+local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
+local PlayerState = require(script.Parent.Parent.PlayerState)
+local DataService = require(script.Parent.DataService)
+local HazardService = require(script.Parent.HazardService)
+local MazeService = require(script.Parent.MazeService)
 local SafetyEventService = require(script.Parent.SafetyEventService)
 
 local InteractionService = {}
 
--- Fires (player: Player). RoundService decides what pulling the alarm means right now.
-InteractionService.AlarmPulled = Signal.new()
-
 local trove = Trove.new()
+local HOT_COLOR = Color3.fromRGB(255, 80, 40)
 
-local function makePrompt(parent: Instance, actionText: string, objectText: string?): ProximityPrompt
+type DoorData = { model: Model, panel: BasePart, color: Color3, setOpen: (boolean) -> () }
+local passageDoors: { DoorData } = {}
+
+local function makePrompt(parent: Instance, action: string, object: string, key: Enum.KeyCode): ProximityPrompt
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = actionText
-	prompt.ObjectText = objectText or ""
-	prompt.MaxActivationDistance = 8
+	prompt.ActionText = action
+	prompt.ObjectText = object
+	prompt.KeyboardKeyCode = key
+	prompt.MaxActivationDistance = 9
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = parent
 	trove:Add(prompt)
 	return prompt
 end
 
-local function getRoot(player: Player): BasePart?
-	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	return if root and root:IsA("BasePart") then root else nil
-end
-
--- Doors ------------------------------------------------------------------------------
+-- Doors -----------------------------------------------------------------------------------
 
 local function setupDoor(door: Model)
-	local panel = door:FindFirstChild(MapContract.DoorPanel)
-	local hinge = door:FindFirstChild(MapContract.DoorHinge)
+	local panel = door:FindFirstChild("Panel")
+	local hinge = door:FindFirstChild("Hinge")
 	if not (panel and panel:IsA("BasePart") and hinge and hinge:IsA("BasePart")) then
 		return
 	end
-	panel.Anchored = true
-	hinge.Anchored = true
-	hinge.Transparency = 1
-	hinge.CanCollide = false
+	local isShelter = door:GetAttribute("IsShelter") == true
+	local closedCf = panel.CFrame
+	local openCf = hinge.CFrame * CFrame.Angles(0, math.rad(90), 0) * hinge.CFrame:ToObjectSpace(closedCf)
+	local tweenInfo = TweenInfo.new(Config.Doors.TweenSeconds, Enum.EasingStyle.Quad)
 
-	local closedCFrame = panel.CFrame
-	local relative = hinge.CFrame:ToObjectSpace(closedCFrame)
-	local openCFrame = hinge.CFrame * CFrame.Angles(0, math.rad(90), 0) * relative
-	local tweenInfo = TweenInfo.new(Config.DoorTweenSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-	local closedByPlayer: { [Player]: boolean } = {}
-
-	local toggle = makePrompt(panel, "Open", "Door")
-	toggle.KeyboardKeyCode = Enum.KeyCode.E
-
-	local feel = makePrompt(panel, "Feel door", "Check for heat")
-	feel.KeyboardKeyCode = Enum.KeyCode.F
-	feel.GamepadKeyCode = Enum.KeyCode.ButtonY
-	feel.UIOffset = Vector2.new(0, 70)
+	local toggle = makePrompt(panel, "Open", if isShelter then "🛡️ Fire door" else "Door", Enum.KeyCode.E)
 
 	local function setOpen(open: boolean)
 		door:SetAttribute("Open", open)
 		toggle.ActionText = if open then "Close" else "Open"
-		TweenService:Create(panel, tweenInfo, { CFrame = if open then openCFrame else closedCFrame }):Play()
+		TweenService:Create(panel, tweenInfo, { CFrame = if open then openCf else closedCf }):Play()
 	end
-
-	setOpen(door:GetAttribute(MapContract.Attributes.StartsOpen) == true)
+	setOpen(door:GetAttribute("StartsOpen") == true)
 
 	trove:Connect(toggle.Triggered, function(player: Player)
-		if not RoundState.IsActive(player) then
+		if not PlayerState.IsActive(player) then
 			return
 		end
 		local opening = door:GetAttribute("Open") ~= true
-		if opening then
-			if RoundState.FireStarted() and FireService.IsHotNear(panel.Position, Config.HotDoorRadius) then
-				SafetyEventService.Record(player, "OpenedHotDoor")
-			end
-		elseif RoundState.FireStarted() and not closedByPlayer[player] then
-			closedByPlayer[player] = true
-			SafetyEventService.Record(player, "ClosedDoorBehind")
+		if opening and door:GetAttribute("Hot") == true then
+			-- Backdraft! The lesson: feel doors first.
+			door:SetAttribute("Hot", false)
+			panel.Color = (panel:GetAttribute("BaseColor") :: Color3?) or panel.Color
+			setOpen(true)
+			SafetyEventService.Record(player, "OpenedHotDoor")
+			HazardService.Catch(player, "Fire")
+			return
 		end
 		setOpen(opening)
 	end)
 
-	trove:Connect(feel.Triggered, function(player: Player)
-		if not RoundState.IsActive(player) then
-			return
-		end
-		if FireService.IsHotNear(panel.Position, Config.HotDoorRadius) then
-			SafetyEventService.Tip(player, "🔥 The door is HOT! Don't open it. Find another way!", false)
-			SafetyEventService.Record(player, "CheckedHotDoor")
-		else
-			SafetyEventService.Tip(player, "The door feels cool. It should be safe to open.")
-		end
-	end)
-end
-
--- Alarm pull stations ----------------------------------------------------------------
-
-local function setupAlarm(instance: Instance)
-	local part = MapService.GetAttachPart(instance)
-	if not part then
+	if isShelter then
 		return
 	end
-	local prompt = makePrompt(part, "Pull alarm", "Fire alarm")
-	prompt.HoldDuration = 0.5
-	trove:Connect(prompt.Triggered, function(player: Player)
-		if RoundState.IsActive(player) then
-			InteractionService.AlarmPulled:Fire(player)
+
+	panel:SetAttribute("BaseColor", panel.Color)
+	local feel = makePrompt(panel, "Feel door", "Check for heat", Enum.KeyCode.F)
+	feel.GamepadKeyCode = Enum.KeyCode.ButtonY
+	feel.UIOffset = Vector2.new(0, 70)
+	trove:Connect(feel.Triggered, function(player: Player)
+		if not PlayerState.IsActive(player) or door:GetAttribute("Open") == true then
+			return
+		end
+		if door:GetAttribute("Hot") == true then
+			panel.Color = HOT_COLOR -- now everyone can see it's hot
+			SafetyEventService.Record(player, "CheckedHotDoor")
+		else
+			SafetyEventService.Tip(player, "The door feels cool. It's safe to open.")
 		end
 	end)
+
+	table.insert(passageDoors, { model = door, panel = panel, color = panel.Color, setOpen = setOpen })
+end
+
+-- Each calm phase some closed doors become hot (fire behind them).
+function InteractionService.RerollHotDoors()
+	for _, data in passageDoors do
+		local open = data.model:GetAttribute("Open") == true
+		data.model:SetAttribute("Hot", not open and math.random() < Config.Doors.HotChance)
+		data.panel.Color = data.color
+	end
 end
 
 -- Elevators -------------------------------------------------------------------------------
 
-local function setupElevator(instance: Instance)
-	local part = MapService.GetAttachPart(instance)
-	if not part then
-		return
-	end
-	local prompt = makePrompt(part, "Call elevator", "Elevator")
+local function setupElevator(box: BasePart)
+	local prompt = makePrompt(box, "Take shortcut", "🛗 Elevator", Enum.KeyCode.E)
 	trove:Connect(prompt.Triggered, function(player: Player)
-		if not RoundState.IsActive(player) then
+		if not PlayerState.IsActive(player) or PlayerState.IsFrozen(player) then
 			return
 		end
-		if RoundState.FireStarted() then
-			SafetyEventService.Record(player, "UsedElevator")
-		else
-			SafetyEventService.Tip(player, "The elevator is under maintenance today. Take the stairs!")
-		end
+		SafetyEventService.Record(player, "UsedElevator")
+		HazardService.Freeze(player, Config.Player.ElevatorStuckSeconds)
 	end)
 end
 
--- Belongings (bags, laptops...) -----------------------------------------------------------
+-- Extinguisher -------------------------------------------------------------------------------
 
-local function setupBelonging(instance: Instance)
-	local part = MapService.GetAttachPart(instance)
-	if not part then
-		return
-	end
-	local prompt = makePrompt(part, "Take", instance.Name)
-	trove:Connect(prompt.Triggered, function(player: Player)
-		if not RoundState.IsActive(player) then
-			return
-		end
-		if RoundState.FireStarted() then
-			SafetyEventService.Record(player, "GrabbedBelongings")
-			instance:Destroy()
-		else
-			SafetyEventService.Tip(player, "Your stuff is fine here. Get back to work!")
-		end
-	end)
+local function charges(player: Player): number
+	return Upgrades.ExtinguisherCharges(DataService.GetUpgrade(player, "Extinguisher"))
 end
 
--- Extinguishers -------------------------------------------------------------------------
+local function findTool(player: Player): Tool?
+	local character = player.Character
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	local tool = (character and character:FindFirstChild("Extinguisher"))
+		or (backpack and backpack:FindFirstChild("Extinguisher"))
+	return if tool and tool:IsA("Tool") then tool else nil
+end
 
 local function giveExtinguisher(player: Player)
 	local backpack = player:FindFirstChildOfClass("Backpack")
-	if not backpack then
+	if not backpack or findTool(player) then
 		return
 	end
-
 	local tool = Instance.new("Tool")
 	tool.Name = "Extinguisher"
 	tool.CanBeDropped = false
 	tool.ToolTip = "Click to spray. Only works on SMALL fires!"
-	tool:SetAttribute("Charges", Config.ExtinguisherCharges)
+	tool:SetAttribute("Charges", charges(player))
 
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
@@ -195,98 +165,86 @@ local function giveExtinguisher(player: Player)
 
 	local lastUse = 0
 	tool.Activated:Connect(function()
-		if not RoundState.IsActive(player) or os.clock() - lastUse < Config.ExtinguisherCooldownSeconds then
+		if not PlayerState.IsActive(player) or os.clock() - lastUse < Config.Extinguisher.CooldownSeconds then
+			return
+		end
+		local left = (tool:GetAttribute("Charges") :: number?) or 0
+		if left <= 0 then
+			SafetyEventService.Tip(player, "🧯 Empty! It refills at the fire station.", false)
 			return
 		end
 		lastUse = os.clock()
-		local root = getRoot(player)
+		tool:SetAttribute("Charges", left - 1)
+		spray:Emit(40)
+		local root = PlayerState.GetRoot(player)
 		if not root then
 			return
 		end
-		spray:Emit(40)
-
-		local charges = ((tool:GetAttribute("Charges") :: number?) or 0) - 1
-		tool:SetAttribute("Charges", charges)
-
-		local result = FireService.Extinguish(root.Position + Vector3.new(0, 1.5, 0), root.CFrame.LookVector)
+		local result = HazardService.Extinguish(root.Position, root.CFrame.LookVector)
 		if result == "extinguished" then
 			SafetyEventService.Record(player, "ExtinguishedSmallFire")
 		elseif result == "tooBig" then
 			SafetyEventService.Record(player, "FoughtLargeFire")
-		end
-
-		if charges <= 0 then
-			SafetyEventService.Tip(player, "The extinguisher is empty!", false)
-			tool:Destroy()
 		end
 	end)
 
 	tool.Parent = backpack
 end
 
-local function setupExtinguisher(instance: Instance)
-	local part = MapService.GetAttachPart(instance)
-	if not part then
-		return
-	end
-	local prompt = makePrompt(part, "Pick up", "Fire extinguisher")
-	trove:Connect(prompt.Triggered, function(player: Player)
-		if not RoundState.IsActive(player) then
-			return
-		end
-		local character = player.Character
-		local backpack = player:FindFirstChildOfClass("Backpack")
-		local hasOne = (character and character:FindFirstChild("Extinguisher"))
-			or (backpack and backpack:FindFirstChild("Extinguisher"))
-		if hasOne then
-			SafetyEventService.Tip(player, "You already have an extinguisher.")
-			return
-		end
+-- Refill at the station (called often; cheap).
+function InteractionService.Refill(player: Player)
+	local tool = findTool(player)
+	if tool then
+		tool:SetAttribute("Charges", charges(player))
+	else
 		giveExtinguisher(player)
-		instance:Destroy()
-	end)
+	end
 end
 
--- Lifecycle --------------------------------------------------------------------------------
+-- Lifecycle -------------------------------------------------------------------------------------
 
-function InteractionService.Setup(ctx: MapService.MapContext)
-	InteractionService.Cleanup()
-	for _, door in ctx.doors do
+function InteractionService.Setup(maze: MazeService.Maze)
+	trove:Clean()
+	table.clear(passageDoors)
+	for _, door in maze.passageDoors do
 		setupDoor(door)
 	end
-	for _, alarm in ctx.alarmPoints do
-		setupAlarm(alarm)
+	for _, door in maze.shelterDoors do
+		setupDoor(door)
 	end
-	for _, elevator in ctx.elevators do
-		setupElevator(elevator)
-	end
-	for _, belonging in ctx.belongings do
-		setupBelonging(belonging)
-	end
-	for _, extinguisher in ctx.extinguishers do
-		setupExtinguisher(extinguisher)
+	for _, box in maze.elevatorButtons do
+		setupElevator(box)
 	end
 end
 
-function InteractionService.Cleanup()
-	trove:Clean()
-	-- Remove any extinguishers still being carried.
-	for _, player in Players:GetPlayers() do
-		local containers: { Instance } = {}
-		local backpack = player:FindFirstChildOfClass("Backpack")
-		if backpack then
-			table.insert(containers, backpack)
-		end
+function InteractionService.Init()
+	local function onPlayer(player: Player)
+		player.CharacterAdded:Connect(function(character)
+			character:WaitForChild("Humanoid", 10)
+			giveExtinguisher(player)
+		end)
 		if player.Character then
-			table.insert(containers, player.Character)
-		end
-		for _, container in containers do
-			local tool = container:FindFirstChild("Extinguisher")
-			if tool then
-				tool:Destroy()
-			end
+			task.spawn(giveExtinguisher, player)
 		end
 	end
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, player in Players:GetPlayers() do
+		onPlayer(player)
+	end
+end
+
+function InteractionService.Start()
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			for _, player in Players:GetPlayers() do
+				local root = PlayerState.GetRoot(player)
+				if root and MazeService.IsInStation(root.Position) then
+					InteractionService.Refill(player)
+				end
+			end
+		end
+	end)
 end
 
 return InteractionService

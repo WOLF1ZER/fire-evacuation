@@ -1,6 +1,6 @@
 --!strict
 -- Crouch toggle: C / Left Ctrl / gamepad B / on-screen button on mobile.
--- The server owns walk speed; the client only lowers the camera and plays an animation.
+-- The server owns walk speed; the client lowers the camera and plays an animation.
 
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
@@ -12,20 +12,16 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local player = Players.LocalPlayer
 local ACTION = "Crouch"
-local CAMERA_DROP = Vector3.new(0, -1.6, 0)
+local CAMERA_DROP = Vector3.new(0, -1.8, 0)
 
 local CrouchController = {}
 
 local crouching = false
 local track: AnimationTrack? = nil
 
-local function getHumanoid(): Humanoid?
-	local character = player.Character
-	return character and character:FindFirstChildOfClass("Humanoid")
-end
-
 local function apply()
-	local humanoid = getHumanoid()
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		TweenService:Create(humanoid, TweenInfo.new(0.2), {
 			CameraOffset = if crouching then CAMERA_DROP else Vector3.zero,
@@ -64,12 +60,6 @@ local function onCharacter(character: Model)
 			track = animator:LoadAnimation(anim)
 		end
 	end
-	-- Hide the "Help up" prompt that appears on our OWN character when knocked out.
-	character.DescendantAdded:Connect(function(d)
-		if d:IsA("ProximityPrompt") and d.Name == "HelpUpPrompt" then
-			d.Enabled = false
-		end
-	end)
 	apply()
 end
 
