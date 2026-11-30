@@ -4,8 +4,10 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local PetModels = require(ReplicatedStorage.Shared.PetModels)
 local Pets = require(ReplicatedStorage.Shared.Pets)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local SafetyLessons = require(ReplicatedStorage.Shared.SafetyLessons)
@@ -37,6 +39,7 @@ local title: TextLabel
 local subtitle: TextLabel
 local list: ScrollingFrame
 local tabButtons: { [string]: TextButton } = {}
+local spinning: { Model } = {} -- pet models turning slowly in the Pet Index
 local badges: { [string]: TextLabel } = {}
 
 local function countTrue(t: { [string]: any }): number
@@ -170,6 +173,7 @@ end
 -- Pets -------------------------------------------------------------------------------------
 
 local function drawPets()
+	table.clear(spinning)
 	local owned = 0
 	useGrid(Vector2.new(128, 150))
 	for i, def in Pets.List do
@@ -191,8 +195,31 @@ local function drawPets()
 			UI.Gradient(c, UI.Card, UI.Darker)
 			UI.Stroke(c, UI.Darken(color, 0.4), 2, 0.3)
 		end
-		local emoji = UI.Label(c, if has then def.emoji else "❓", UDim2.new(1, 0, 0, 64), UI.White, 64)
-		emoji.Position = UDim2.fromOffset(0, 8)
+		-- The real 3D pet (a dark silhouette until you've rescued one)
+		local view = Instance.new("ViewportFrame")
+		view.BackgroundTransparency = 1
+		view.Size = UDim2.new(1, 0, 0, 72)
+		view.Position = UDim2.fromOffset(0, 4)
+		view.LightColor = Color3.fromRGB(255, 245, 230)
+		view.Ambient = Color3.fromRGB(170, 170, 185)
+		view.LightDirection = Vector3.new(-1, -1.5, -1)
+		view.Parent = c
+		local rig = PetModels.Build(def.id, 1)
+		if not has then
+			PetModels.Silhouette(rig)
+		end
+		rig:PivotTo(CFrame.new())
+		rig.Parent = view
+		local cam = Instance.new("Camera")
+		cam.FieldOfView = 40
+		cam.CFrame = CFrame.lookAt(Vector3.new(0, 1.6, -7.5), Vector3.new(0, 0.2, 0))
+		cam.Parent = view
+		view.CurrentCamera = cam
+		table.insert(spinning, rig)
+		if not has then
+			local q = UI.Label(c, "❓", UDim2.new(1, 0, 0, 40), UI.White, 40)
+			q.Position = UDim2.fromOffset(0, 20)
+		end
 		local name = UI.Label(c, if has then def.name else "???", UDim2.new(1, -10, 0, 22), UI.White, 20)
 		name.Position = UDim2.fromOffset(5, 76)
 		local rarity = UI.Label(c, def.rarity, UDim2.new(1, -10, 0, 18), color, 16)
@@ -426,6 +453,19 @@ function MenuController.Start()
 	listPad.PaddingTop = UDim.new(0, 4)
 	listPad.PaddingBottom = UDim.new(0, 8)
 	listPad.Parent = list
+
+	-- Spin the pets in the Pet Index while it is open.
+	RunService.RenderStepped:Connect(function()
+		if openTab ~= "Pets" then
+			return
+		end
+		local angle = os.clock() * 0.8
+		for _, rig in spinning do
+			if rig.Parent then
+				rig:PivotTo(CFrame.Angles(0, angle, 0))
+			end
+		end
+	end)
 
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if not processed and input.KeyCode == Enum.KeyCode.Escape and openTab then

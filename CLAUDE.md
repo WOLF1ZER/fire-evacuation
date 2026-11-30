@@ -43,7 +43,13 @@ the element players fail at. The first 2 waves on a server are a fixed tutorial.
   smoking windows, a city skyline, per-theme lighting. New UI (gradients, outlines,
   animations), custom extinguisher hotbar, slide (C while running), carried pets above the
   head, and effects (rescue sparkles, deposit confetti, steam, camera shake, embers).
-  NOT yet playtested in Studio.
+  Playtested once by the owner: runs.
+- v0.4: minimap (M), 3D pet models per species (`PetModels.luau`, used by server, followers
+  and the Pet Index viewports), pets bob/look around and follow their carrier, sprint with
+  stamina bar (Shift, server-owned "Stamina"/"Sprinting" attributes; Shift Lock is off),
+  slide pose visible to everyone (root Motor6D override, `SlidePose.luau`). NOT playtested.
+- Best visuals need two Studio settings (not scriptable): Lighting.Technology = Future,
+  MaterialService.Use2022Materials = true.
 - Walls/floors can still be swapped for real art via `ServerStorage.TileKit` overrides
   (`Floor`, `Wall`, `WallDoorway`; see MazeService `kitPiece`).
 - Wave/alarm sound IDs are empty in `Config.Sounds` (UI sounds use built-in Roblox files).
@@ -60,7 +66,8 @@ press Play. Everything (maze, station, spawn) is built at runtime.
 src/shared   (ReplicatedStorage.Shared)
   Config        all tuning numbers
   Types         WaveState, SafetyEventKind, ProfileSnapshot...
-  Remotes       WaveState, SafetyTip, Notice, ProfileChanged, Effect | SetCrouch, BuyUpgrade, RequestSync
+  Remotes       WaveState, SafetyTip, Notice, ProfileChanged, Effect | SetCrouch, SetSprint, Slide, BuyUpgrade, RequestSync
+  PetModels     3D pet models per species, Silhouette()
   Themes        building themes: materials, colors, props, lighting mood
   WaveTypes     Smoke, Fire, HeavySmoke, Flashover
   Pets          pet defs + RollForDepth(depth 0..1)
@@ -87,8 +94,10 @@ src/server   (ServerScriptService.Server)
     WaveService        cycle Calm -> Warning -> Wave (band sweep from +Z to Z=0) -> rebuild every N waves
 src/client   (StarterPlayerScripts.Client)
   UI.luau toolkit (gradients, strokes, Pop/Interactive animations, sounds)
+  SlidePose.luau  procedural slide pose (root joint Transform in Stepped)
   Controllers: HUD, WaveVFX (client-animated wave + shake), Alarm, Crouch (+ slide),
-               Menu (Shop/Pets/Safety), Hotbar (custom extinguisher button), Effects
+               Menu (Shop/Pets/Safety), Hotbar (custom extinguisher button), Effects,
+               Pets (bob + followers), Minimap, Sprint (+ stamina bar)
 ```
 Rules: the server is authoritative (coins, catches, upgrades). Clients only render and send
 requests. Waves are animated client-side from `startTime/startZ/speed`, so no per-frame

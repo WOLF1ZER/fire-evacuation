@@ -20,7 +20,9 @@ Luau (`--!strict`) · Roblox Studio · Rojo · Rokit · Wally (Signal, Trove) ·
 2. In Studio, open a **Baseplate** place → Plugins → Rojo → **Connect**
 3. Press **Play**. The maze, fire station and spawn are all built by code.
 
-Controls: **C** crouch (while running: **slide**) · **E** open/close/rescue · **F** feel a door · **1**/**Q** extinguisher, click to spray.
+Controls: **Shift** sprint · **C** crouch (while running: **slide**) · **E** open/close/rescue · **F** feel a door · **1**/**Q** extinguisher, click to spray · **M** map.
+
+For the best look, set **Lighting → Technology = Future** and **MaterialService → Use2022Materials = on** in Studio before publishing.
 
 ## Tuning
 All numbers live in `src/shared/Config.luau`. Sounds and the crouch animation are configured there too.

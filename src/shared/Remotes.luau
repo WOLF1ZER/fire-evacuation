@@ -15,6 +15,8 @@ local NAMES = {
 	"Effect", -- (kind: string, position: Vector3, color: Color3?, text: string?) one-shot visual effect
 	-- client -> server
 	"SetCrouch", -- (crouching: boolean)
+	"SetSprint", -- (sprinting: boolean)
+	"Slide", -- () started a slide (costs stamina, shows the slide pose to everyone)
 	"BuyUpgrade", -- (id: UpgradeId)
 	"RequestSync", -- () client is ready: resend wave state + profile
 }
@@ -51,6 +53,8 @@ return {
 	ProfileChanged = get("ProfileChanged"),
 	Effect = get("Effect"),
 	SetCrouch = get("SetCrouch"),
+	SetSprint = get("SetSprint"),
+	Slide = get("Slide"),
 	BuyUpgrade = get("BuyUpgrade"),
 	RequestSync = get("RequestSync"),
 }

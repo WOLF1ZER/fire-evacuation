@@ -202,7 +202,7 @@ function HUDController.Start()
 	-- Big notices (new pet, new safety card, new building) -----------------------------------
 	local notice = UI.Label(gui, "", UDim2.new(0.75, 0, 0, 64), UI.Gold, 48)
 	notice.AnchorPoint = Vector2.new(0.5, 0.5)
-	notice.Position = UDim2.fromScale(0.5, 0.27)
+	notice.Position = UDim2.fromScale(0.5, 0.42)
 	notice.TextStrokeTransparency = 0
 	notice.TextStrokeColor3 = Color3.fromRGB(90, 40, 0)
 	notice.Visible = false
@@ -223,37 +223,47 @@ function HUDController.Start()
 		end)
 	end)
 
-	-- Tip toasts slide in from the right ---------------------------------------------------
+	-- Tip toasts: top centre under the stats (the right side belongs to the minimap).
+	-- Newest on top, at most 3 at a time.
 	local toasts = Instance.new("Frame")
 	toasts.BackgroundTransparency = 1
-	toasts.AnchorPoint = Vector2.new(1, 1)
-	toasts.Position = UDim2.new(1, -12, 1, -150)
-	toasts.Size = UDim2.new(0.3, 0, 0.5, 0)
+	toasts.AnchorPoint = Vector2.new(0.5, 0)
+	toasts.Position = UDim2.new(0.5, 0, 0, 138)
+	toasts.Size = UDim2.fromOffset(440, 180)
 	toasts.Parent = gui
 	local layout = Instance.new("UIListLayout")
-	layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	layout.Padding = UDim.new(0, 6)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = toasts
 	local toastCount = 0
+	local live: { Frame } = {}
 	Remotes.SafetyTip.OnClientEvent:Connect(function(text: string, positive: boolean)
 		toastCount += 1
-		local holder = Instance.new("Frame")
-		holder.BackgroundTransparency = 1
-		holder.Size = UDim2.new(1, 0, 0, 54)
-		holder.LayoutOrder = toastCount
-		holder.Parent = toasts
-		local toast = UI.Panel(holder, "Toast", if positive then UI.Good else UI.Bad)
-		toast.Size = UDim2.fromScale(1, 1)
-		toast.Position = UDim2.fromScale(1.1, 0)
+		local toast = UI.Panel(toasts, "Toast", if positive then UI.Good else UI.Bad)
+		toast.Size = UDim2.new(1, 0, 0, 48)
+		toast.LayoutOrder = -toastCount
 		UI.Padding(toast, 7)
 		local label = UI.Label(toast, text, UDim2.fromScale(1, 1), UI.White, 22)
 		label.TextStrokeTransparency = 0.5
-		UI.Tween(toast, 0.35, { Position = UDim2.fromScale(0, 0) }, Enum.EasingStyle.Back)
+		UI.Pop(toast, 0.7)
+		table.insert(live, toast)
+		if #live > 3 then
+			local oldest = table.remove(live, 1)
+			if oldest then
+				oldest:Destroy()
+			end
+		end
 		task.delay(4.5, function()
-			UI.Tween(toast, 0.3, { Position = UDim2.fromScale(1.1, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-			task.wait(0.3)
-			holder:Destroy()
+			if toast.Parent then
+				UI.Tween(UI.Scale(toast), 0.25, { Scale = 0 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+				task.wait(0.25)
+				local i = table.find(live, toast)
+				if i then
+					table.remove(live, i)
+				end
+				toast:Destroy()
+			end
 		end)
 	end)
 

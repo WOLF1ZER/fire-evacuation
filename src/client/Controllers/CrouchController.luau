@@ -13,6 +13,7 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local SlidePose = require(script.Parent.Parent.SlidePose)
 local UI = require(script.Parent.Parent.UI)
 
 local player = Players.LocalPlayer
@@ -67,6 +68,7 @@ local function canSlide(humanoid: Humanoid): boolean
 		and humanoid.MoveDirection.Magnitude > 0.5
 		and humanoid.FloorMaterial ~= Enum.Material.Air
 		and humanoid.WalkSpeed > 0
+		and ((player:GetAttribute("Stamina") :: number?) or 0) >= Config.Slide.StaminaCost
 end
 
 local function slide(humanoid: Humanoid)
@@ -78,11 +80,17 @@ local function slide(humanoid: Humanoid)
 	end
 	sliding = true
 	lastSlide = os.clock()
-	local direction = Vector3.new(humanoid.MoveDirection.X, 0, humanoid.MoveDirection.Z).Unit
+	local move = Vector3.new(humanoid.MoveDirection.X, 0, humanoid.MoveDirection.Z)
+	if move.Magnitude < 0.1 then
+		move = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+	end
+	local direction = move.Unit
 	-- Read the speed BEFORE crouching (the server lowers WalkSpeed when we crouch).
 	local startSpeed = humanoid.WalkSpeed * Config.Slide.SpeedMultiplier
 	local endSpeed = humanoid.WalkSpeed * Config.Player.CrouchSpeedFactor
 	setCrouch(true)
+	Remotes.Slide:FireServer() -- pays stamina + shows the slide pose to other players
+	SlidePose.Play(character :: Model, Config.Slide.Seconds)
 
 	-- Push along the floor with a LinearVelocity in the XZ plane (gravity still works).
 	local attachment = Instance.new("Attachment")
@@ -94,7 +102,8 @@ local function slide(humanoid: Humanoid)
 	push.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
 	push.PrimaryTangentAxis = Vector3.new(1, 0, 0)
 	push.SecondaryTangentAxis = Vector3.new(0, 0, 1)
-	push.MaxForce = 60000
+	-- Strong enough for any avatar (heavy custom rigs too); walls still stop you.
+	push.MaxForce = 1e7
 	push.Parent = root
 
 	local dust = Instance.new("ParticleEmitter")
@@ -169,6 +178,20 @@ function CrouchController.Start()
 	end, true, Enum.KeyCode.C, Enum.KeyCode.LeftControl, Enum.KeyCode.ButtonB)
 	ContextActionService:SetTitle(ACTION, "Crouch")
 	ContextActionService:SetPosition(ACTION, UDim2.new(1, -170, 1, -150))
+
+	-- Show other players' slides too (the server stamps "SlideAt" when someone slides).
+	local function watchSlides(other: Player)
+		if other == player then
+			return
+		end
+		other:GetAttributeChangedSignal("SlideAt"):Connect(function()
+			SlidePose.Play(other.Character, Config.Slide.Seconds)
+		end)
+	end
+	Players.PlayerAdded:Connect(watchSlides)
+	for _, other in Players:GetPlayers() do
+		watchSlides(other)
+	end
 
 	player:GetAttributeChangedSignal("KnockedOut"):Connect(function()
 		if player:GetAttribute("KnockedOut") == true then

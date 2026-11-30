@@ -27,6 +27,8 @@ local HazardService = {}
 HazardService.Caught = Signal.new()
 
 local flares: { Flare } = {}
+-- os.clock() of each player's last sprint/slide (stamina refill waits a moment after it)
+local lastSprint: { [Player]: number } = {}
 local flareFolder: Folder? = nil
 
 -- Movement ------------------------------------------------------------------------------
@@ -47,7 +49,11 @@ function HazardService.ApplyMovement(player: Player)
 	end
 	local speed = Upgrades.WalkSpeed(DataService.GetUpgrade(player, "Speed"))
 	local crouching = player:GetAttribute("Crouching") == true
-	humanoid.WalkSpeed = if crouching then speed * Config.Player.CrouchSpeedFactor else speed
+	local sprinting = player:GetAttribute("Sprinting") == true and not crouching
+	humanoid.WalkSpeed = if crouching
+		then speed * Config.Player.CrouchSpeedFactor
+		elseif sprinting then speed * Config.Sprint.SpeedMultiplier
+		else speed
 	humanoid.JumpHeight = if crouching then 0 else 7.2
 end
 
@@ -81,6 +87,7 @@ function HazardService.Catch(player: Player, cause: Cause)
 	state.knocked = true
 	player:SetAttribute("KnockedOut", true)
 	player:SetAttribute("Crouching", false)
+	player:SetAttribute("Sprinting", false)
 	HazardService.ApplyMovement(player)
 	SafetyEventService.Record(player, if cause == "Smoke" then "CaughtBySmoke" else "CaughtByFire")
 	HazardService.Caught:Fire(player, cause)
@@ -230,6 +237,33 @@ local function flareStep(dt: number)
 	end
 end
 
+-- Sprint stamina --------------------------------------------------------------------------------
+
+local function staminaStep(dt: number)
+	local S = Config.Sprint
+	local now = os.clock()
+	for _, player in Players:GetPlayers() do
+		local stamina = (player:GetAttribute("Stamina") :: number?) or S.MaxStamina
+		local sprinting = player:GetAttribute("Sprinting") == true
+		local root = PlayerState.GetRoot(player)
+		local moving = root ~= nil
+			and Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z).Magnitude > 2
+		if sprinting and moving then
+			stamina = math.max(0, stamina - S.DrainPerSecond * dt)
+			lastSprint[player] = now
+			if stamina <= 0 then
+				player:SetAttribute("Sprinting", false)
+				HazardService.ApplyMovement(player)
+			end
+		elseif now - (lastSprint[player] or 0) >= S.RegenDelaySeconds then
+			stamina = math.min(S.MaxStamina, stamina + S.RegenPerSecond * dt)
+		end
+		if stamina ~= player:GetAttribute("Stamina") then
+			player:SetAttribute("Stamina", stamina)
+		end
+	end
+end
+
 -- Lifecycle ------------------------------------------------------------------------------------
 
 function HazardService.Init()
@@ -238,7 +272,44 @@ function HazardService.Init()
 			return
 		end
 		player:SetAttribute("Crouching", crouching)
+		if crouching then
+			player:SetAttribute("Sprinting", false)
+		end
 		HazardService.ApplyMovement(player)
+	end)
+
+	-- Sprint: the client holds Shift; the server checks stamina and sets the speed.
+	Remotes.SetSprint.OnServerEvent:Connect(function(player: Player, sprinting: unknown)
+		if typeof(sprinting) ~= "boolean" or PlayerState.Get(player).knocked then
+			return
+		end
+		local stamina = (player:GetAttribute("Stamina") :: number?) or 0
+		if sprinting and (player:GetAttribute("Crouching") == true or stamina < Config.Sprint.MinToStart) then
+			return
+		end
+		player:SetAttribute("Sprinting", sprinting)
+		HazardService.ApplyMovement(player)
+	end)
+
+	-- Slide: costs stamina; "SlideAt" lets every client play the slide pose on this player.
+	local lastSlide: { [Player]: number } = {}
+	Remotes.Slide.OnServerEvent:Connect(function(player: Player)
+		local now = os.clock()
+		if PlayerState.Get(player).knocked or now - (lastSlide[player] or 0) < Config.Slide.CooldownSeconds * 0.8 then
+			return
+		end
+		local stamina = (player:GetAttribute("Stamina") :: number?) or 0
+		if stamina < Config.Slide.StaminaCost then
+			return
+		end
+		lastSlide[player] = now
+		lastSprint[player] = now
+		player:SetAttribute("Stamina", stamina - Config.Slide.StaminaCost)
+		player:SetAttribute("SlideAt", workspace:GetServerTimeNow())
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		lastSlide[player] = nil
+		lastSprint[player] = nil
 	end)
 
 	local function onCharacter(player: Player, character: Model)
@@ -247,6 +318,8 @@ function HazardService.Init()
 		state.frozenUntil = 0
 		table.clear(state.carrying)
 		player:SetAttribute("Crouching", false)
+		player:SetAttribute("Sprinting", false)
+		player:SetAttribute("Stamina", Config.Sprint.MaxStamina)
 		player:SetAttribute("KnockedOut", false)
 		player:SetAttribute("Exposure", 0)
 		player:SetAttribute("Carrying", 0)
@@ -254,6 +327,8 @@ function HazardService.Init()
 		HazardService.ApplyMovement(player)
 	end
 	local function onPlayer(player: Player)
+		-- Shift is the sprint key, so turn off Shift Lock (it uses the same key).
+		player.DevEnableMouseLock = false
 		player.CharacterAdded:Connect(function(character)
 			onCharacter(player, character)
 		end)
@@ -274,6 +349,7 @@ function HazardService.Start()
 		while true do
 			local dt = task.wait(0.2)
 			flareStep(dt)
+			staminaStep(dt)
 			-- Exposure slowly recovers when not in smoke (WaveService adds smoke).
 			for _, player in Players:GetPlayers() do
 				local exposure = (player:GetAttribute("Exposure") :: number?) or 0

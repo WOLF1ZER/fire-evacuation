@@ -94,9 +94,22 @@ Config.LessonBonusCoins = 100
 
 -- Slide: press crouch (C) while running to slide, then stay low.
 Config.Slide = {
-	Seconds = 0.65,
+	Seconds = 0.7,
 	SpeedMultiplier = 1.9, -- start speed = walk speed x this, slows down to crouch speed
 	CooldownSeconds = 1.1,
+	StaminaCost = 12,
+	LeanDegrees = 55, -- how far the body leans back during the slide pose
+	Drop = 1.3, -- how far the hips drop (studs)
+}
+
+-- Sprint: hold Shift (gamepad: left stick click, phone: SPRINT button). Uses stamina.
+Config.Sprint = {
+	SpeedMultiplier = 1.5,
+	MaxStamina = 100,
+	DrainPerSecond = 24, -- ~4 seconds of sprinting from full
+	RegenPerSecond = 18,
+	RegenDelaySeconds = 0.8, -- wait after sprinting before refilling
+	MinToStart = 15,
 }
 
 -- Building themes ("scenes"). A new maze uses the next theme in this order.

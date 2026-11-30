@@ -23,6 +23,9 @@ local ORDER = {
 	"MenuController",
 	"HotbarController",
 	"EffectsController",
+	"PetsController",
+	"MinimapController",
+	"SprintController",
 }
 
 for _, name in ORDER do

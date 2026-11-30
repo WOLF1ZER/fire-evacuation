@@ -708,8 +708,25 @@ function MazeService.Build(theme: Themes.Theme?): Maze
 	local maze = build(generate(), chosen)
 	Atmosphere.Apply(chosen)
 	workspace:SetAttribute("ThemeName", `{chosen.icon} {chosen.name}`)
+	workspace:SetAttribute("MazeLayout", MazeService.EncodeLayout(maze.cells))
 	current = maze
 	return maze
+end
+
+-- The maze for the client minimap, as one short string: two characters per cell
+-- (index order = (y - 1) * Width + x): a hex digit of open sides (N=1, S=2, E=4, W=8)
+-- and the room kind (n = normal, s = shelter, e = elevator).
+function MazeService.EncodeLayout(cells: { Cell }): string
+	local out = table.create(#cells)
+	for i, cell in cells do
+		local bits = (if cell.open.N then 1 else 0)
+			+ (if cell.open.S then 2 else 0)
+			+ (if cell.open.E then 4 else 0)
+			+ (if cell.open.W then 8 else 0)
+		local kind = if cell.kind == "Shelter" then "s" elseif cell.kind == "Elevator" then "e" else "n"
+		out[i] = string.format("%x", bits) .. kind
+	end
+	return table.concat(out)
 end
 
 function MazeService.Destroy()
