@@ -589,10 +589,12 @@ function Station.Build(parent: Instance, o: Options): CFrame
 	-- Back fence behind the station
 	part(folder, Vector3.new(o.width + 24, 14, wt), CFrame.new(0, 7, back), BRICK, Enum.Material.Brick)
 
-	-- Our own spawn on the plaza; any other SpawnLocation in the place is switched off.
+	-- Our own spawn on the plaza. Any other SpawnLocation (like the Baseplate template's
+	-- white pad, which would sit in the middle of the street) is removed for this session.
+	-- This runs in the live game only; the saved place file is not changed.
 	for _, d in workspace:GetDescendants() do
 		if d:IsA("SpawnLocation") and d.Name ~= "StationSpawn" then
-			d.Enabled = false
+			d:Destroy()
 		end
 	end
 	local spawnZ = (plazaStart + front) / 2
