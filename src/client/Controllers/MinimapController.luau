@@ -1,6 +1,7 @@
 --!strict
 -- Maps. Two views drawn by the same code:
---   * Minimap: a rounded square in the top-left corner, centred on you (fire always up).
+--   * Minimap: a rounded square in the top-left corner that follows you (fire always up)
+--     and never scrolls past the map's edges, so it always fills its frame.
 --     🔍 button = zoom in/out. Click it (or press M) to open the big map.
 --   * Big map: the whole building on (almost) the full screen, with a legend.
 --     Close with ✕, M or Esc.
@@ -664,18 +665,32 @@ function MinimapController.Start()
 		local look = pivot.LookVector
 		local heading = math.deg(math.atan2(-look.X, look.Z))
 
-		-- Minimap: keep you in the middle
+		-- Minimap: follow you, but never scroll past the map's edges, so the map always
+		-- fills the frame. Near an edge your arrow moves instead. If the map is smaller
+		-- than the frame (zoomed out) it is simply centred.
 		local wPx, hPx = WORLD_W * zoom, WORLD_H * zoom
 		mini.world.Size = UDim2.fromOffset(wPx, hPx)
 		local me = toMap(myX, myZ)
-		mini.world.Position = UDim2.fromOffset(SIZE / 2 - me.X * wPx, SIZE / 2 - me.Y * hPx)
+		local function axis(mapPx: number, mine: number): number
+			if mapPx <= SIZE then
+				return (SIZE - mapPx) / 2
+			end
+			return math.clamp(SIZE / 2 - mine * mapPx, SIZE - mapPx, 0)
+		end
+		local offsetX, offsetY = axis(wPx, me.X), axis(hPx, me.Y)
+		mini.world.Position = UDim2.fromOffset(offsetX, offsetY)
+		mini.you.Position = UDim2.fromOffset(
+			math.clamp(offsetX + me.X * wPx, 8, SIZE - 8),
+			math.clamp(offsetY + me.Y * hPx, 8, SIZE - 8)
+		)
 		mini.you.Rotation = heading
 		renderWave(mini)
 
-		-- Off-map wave arrow on the minimap
+		-- Wave front outside the frame? Point at it from the edge, with the distance.
 		local front = waveFront()
-		if front and math.abs(myZ - front) * zoom > SIZE / 2 - 14 then
-			local above = front > myZ
+		local frontY = if front then offsetY + toMap(0, front).Y * hPx else 0
+		if front and (frontY < 14 or frontY > SIZE - 14) then
+			local above = frontY < 14
 			edgeArrow.Text = `{if above then "▲" else "▼"} {math.floor(math.abs(myZ - front))}`
 			edgeArrow.Position = if above then UDim2.new(0.5, 0, 0, 14) else UDim2.new(0.5, 0, 1, -14)
 			edgeArrow.Visible = true
