@@ -4,6 +4,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -139,25 +140,113 @@ function HUDController.Start()
 	end)
 	refreshStats()
 
-	-- Smoke exposure bar (above the hotbar) --------------------------------------------------
-	local barBack = UI.Panel(gui, "ExposureBar")
-	barBack.AnchorPoint = Vector2.new(0.5, 1)
-	barBack.Position = UDim2.new(0.5, 0, 1, -128)
-	barBack.Size = UDim2.new(0.3, 0, 0, 28)
-	barBack.Visible = false
-	UI.Padding(barBack, 4)
-	local _, barFill = UI.Bar(barBack, UDim2.fromScale(1, 1), UI.Good)
-	local barText = UI.Label(barBack, "💨 SMOKE", UDim2.fromScale(1, 1), UI.White, 20)
-	barText.ZIndex = 3
-	local barGradient = barFill:FindFirstChildOfClass("UIGradient") :: UIGradient
-	player:GetAttributeChangedSignal("Exposure"):Connect(function()
+	-- HP bar (above the hotbar) -------------------------------------------------------------
+	-- Nobody really takes damage in this game: HP is 100 - smoke/heat exposure.
+	-- Smoke (standing) and flames drain it, clean air refills it, at 0 you are caught.
+	task.spawn(function()
+		for _ = 1, 10 do -- Roblox's own health bar would only ever show full: hide it
+			if pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health, false) then
+				break
+			end
+			task.wait(0.5)
+		end
+	end)
+	local hp = Instance.new("Frame")
+	hp.Name = "HPBar"
+	hp.AnchorPoint = Vector2.new(0.5, 1)
+	hp.Position = UDim2.new(0.5, 0, 1, -132)
+	hp.Size = UDim2.fromOffset(320, 30)
+	hp.BackgroundColor3 = UI.Darker
+	hp.BackgroundTransparency = 0.15
+	hp.Parent = gui
+	UI.Round(hp)
+	local hpStroke = UI.Stroke(hp, UI.White, 2.5, 0.2)
+	local hpScale = UI.Scale(hp)
+	local trail = Instance.new("Frame") -- white "damage trail" that catches up slowly
+	trail.Position = UDim2.fromOffset(3, 3)
+	trail.Size = UDim2.new(1, -6, 1, -6)
+	trail.BackgroundColor3 = Color3.fromRGB(255, 245, 235)
+	trail.BorderSizePixel = 0
+	trail.Parent = hp
+	UI.Round(trail)
+	local fill = Instance.new("Frame")
+	fill.Position = UDim2.fromOffset(3, 3)
+	fill.Size = UDim2.new(1, -6, 1, -6)
+	fill.BackgroundColor3 = UI.White
+	fill.BorderSizePixel = 0
+	fill.ZIndex = 2
+	fill.Parent = hp
+	UI.Round(fill)
+	local fillGradient = UI.Gradient(fill, UI.Lighten(UI.Good, 0.3), UI.Good)
+	local heart = Instance.new("TextLabel")
+	heart.AnchorPoint = Vector2.new(0.5, 0.5)
+	heart.Position = UDim2.new(0, 0, 0.5, 0)
+	heart.Size = UDim2.fromOffset(42, 42)
+	heart.BackgroundColor3 = Color3.fromRGB(220, 50, 70)
+	heart.Font = UI.Font
+	heart.TextScaled = true
+	heart.Text = "❤️"
+	heart.ZIndex = 4
+	heart.Parent = hp
+	UI.Round(heart)
+	UI.Stroke(heart, UI.White, 2.5)
+	local heartScale = UI.Scale(heart)
+	local hpText = UI.Label(hp, "100", UDim2.new(1, -40, 1, -6), UI.White, 20)
+	hpText.Position = UDim2.fromOffset(30, 3)
+	hpText.TextStrokeTransparency = 0.3
+	hpText.ZIndex = 3
+
+	local lastHp = 100
+	local function refreshHp()
 		local exposure = (player:GetAttribute("Exposure") :: number?) or 0
-		local alpha = math.clamp(exposure / 100, 0, 1)
-		barBack.Visible = exposure > 1
-		barFill.Size = UDim2.fromScale(alpha, 1)
-		local color = UI.Good:Lerp(UI.Danger, alpha)
-		barGradient.Color = ColorSequence.new(UI.Lighten(color, 0.3), color)
-		barText.Text = if alpha > 0.7 then "💨 TOO MUCH SMOKE! CROUCH!" else "💨 SMOKE"
+		local knocked = player:GetAttribute("KnockedOut") == true
+		local value = if knocked then 0 else math.clamp(100 - exposure, 0, 100)
+		local alpha = value / 100
+		local width = UDim2.new(alpha, -6 * alpha, 1, -6)
+		UI.Tween(fill, 0.15, { Size = width })
+		local color = if alpha > 0.6 then UI.Good elseif alpha > 0.3 then UI.Bad else UI.Danger
+		fillGradient.Color = ColorSequence.new(UI.Lighten(color, 0.35), color)
+		if value < lastHp - 0.5 then
+			-- Took damage: the trail waits a moment, then slides down; the bar shakes.
+			task.delay(0.35, function()
+				UI.Tween(trail, 0.5, { Size = width })
+			end)
+			hpStroke.Color = UI.Danger
+			UI.Pop(hp, 1.06)
+		else
+			trail.Size = width
+			hpStroke.Color = UI.White
+		end
+		local healing = value >= lastHp
+		lastHp = value
+		local hint = if knocked
+			then "🚑 Caught!"
+			elseif
+				player:GetAttribute("InSmoke") == true and player:GetAttribute("Crouching") ~= true
+			then "💨 Crouch!"
+			elseif player:GetAttribute("InSmoke") == true then "💨 Stay low"
+			elseif value < 100 and healing then "Breathing… ❤️‍🩹"
+			elseif value < 100 then "🔥 Too hot!"
+			else ""
+		hpText.Text = if hint ~= "" then `{math.floor(value + 0.5)}  •  {hint}` else `{math.floor(value + 0.5)} / 100`
+	end
+	for _, attr in { "Exposure", "KnockedOut", "InSmoke", "Crouching" } do
+		player:GetAttributeChangedSignal(attr):Connect(refreshHp)
+	end
+	refreshHp()
+	-- Low HP: the heart beats and the bar pulses.
+	task.spawn(function()
+		while true do
+			local dt = task.wait(0.05)
+			local beat = lastHp < 30 and lastHp > 0
+			local t = os.clock()
+			heartScale.Scale = if beat then 1 + 0.15 * math.abs(math.sin(t * 6)) else 1
+			if beat then
+				hpScale.Scale = 1 + 0.02 * math.sin(t * 12)
+			elseif math.abs(hpScale.Scale - 1) > 0.001 and dt > 0 then
+				hpScale.Scale += (1 - hpScale.Scale) * 0.3
+			end
+		end
 	end)
 
 	-- Caught overlay: the screen dims and an ambulance card pops in ---------------------------

@@ -1,14 +1,12 @@
 --!strict
--- Minimap (rounded square) in the top-left corner (Roblox chat is moved to the bottom-right for it).
---
---   * Centred on you and follows you; the fire core is always "up", the street "down"
---     (like your view when you face the burning building).
---   * M or a click switches between a close-up and the whole building.
---   * Shows walls, 🛡️ shelters (they pulse during fire waves), 🛗 elevator traps, the
---     triage pad, pets in their rarity colour, fires, other players, and you (arrow).
---   * Waves: a glowing band with a bright front edge and moving ▼ chevrons. When the
---     wave is outside the circle, an arrow on the ring points at it with the distance.
---   * A status pill under the map: calm / "FIRE in 4s" / "🔥 82 studs away".
+-- Maps. Two views drawn by the same code:
+--   * Minimap: a rounded square in the top-left corner, centred on you (fire always up).
+--     🔍 button = zoom in/out. Click it (or press M) to open the big map.
+--   * Big map: the whole building on (almost) the full screen, with a legend.
+--     Close with ✕, M or Esc.
+-- Both show walls, 🛡️ shelters (pulse during fire waves), 🛗 elevator traps, the triage
+-- pad, fires, players, you, and the moving wave (band with a
+-- bright front edge and ▼ chevrons). Roblox chat is moved to the bottom-right to make room.
 
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
@@ -17,7 +15,6 @@ local RunService = game:GetService("RunService")
 local TextChatService = game:GetService("TextChatService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local Pets = require(ReplicatedStorage.Shared.Pets)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WaveTypes = require(ReplicatedStorage.Shared.WaveTypes)
@@ -31,8 +28,8 @@ local X_HALF = MAZE_HALF + Config.Base.SidePadding
 local Z_MIN, Z_MAX = -Config.Base.Depth, D * CS
 local WORLD_W, WORLD_H = 2 * X_HALF, Z_MAX - Z_MIN
 
-local SIZE = 200 -- circle diameter in pixels (before screen scaling)
-local R = SIZE / 2
+local SIZE = 190 -- minimap size in pixels (before screen scaling)
+local TOP = 6 -- distance from the top of the screen (below Roblox's top bar)
 local ZOOM_NEAR = SIZE / 200 -- pixels per stud: ~200 studs across
 local ZOOM_FAR = SIZE / WORLD_H -- the whole map fits
 
@@ -42,23 +39,30 @@ local SMOKE_COLOR = Color3.fromRGB(150, 150, 165)
 
 local MinimapController = {}
 
-local world: Frame -- the whole map; moved so you stay in the middle
-local staticLayer: Frame
-local dynamicLayer: Frame
-local band: Frame
-local bandGradient: UIGradient
-local frontLine: Frame
-local chevrons: { TextLabel } = {}
-local edgeArrow: TextLabel
-local statusPill: TextLabel
-local shelters: { Frame } = {}
-local zoom = ZOOM_NEAR
+type View = {
+	clip: Frame, -- the visible window (clips everything inside)
+	world: Frame, -- the whole map; positioned/sized inside `clip`
+	static: Frame,
+	dynamic: Frame,
+	band: Frame,
+	bandGradient: UIGradient,
+	frontLine: Frame,
+	chevrons: { TextLabel },
+	dots: { Frame },
+	shelters: { Frame },
+	you: TextLabel,
+	iconSize: number,
+	dotScale: number,
+}
+
 local waveState: Types.WaveState = { phase = "Calm", waveNumber = 0 }
 
 -- World position -> map scale position (0..1). World -X is on the right (view from the street).
 local function toMap(x: number, z: number): Vector2
 	return Vector2.new((X_HALF - x) / WORLD_W, 1 - (z - Z_MIN) / WORLD_H)
 end
+
+-- Drawing helpers ------------------------------------------------------------------------------
 
 local function rect(
 	parent: Instance,
@@ -80,8 +84,8 @@ local function rect(
 	return f
 end
 
--- Wall segment, 2px thick (horizontal when z1 == z2, vertical when x1 == x2).
-local function line(x1: number, z1: number, x2: number, z2: number)
+-- Wall segment (horizontal when z1 == z2, vertical when x1 == x2).
+local function line(parent: Instance, x1: number, z1: number, x2: number, z2: number, thickness: number)
 	local a, b = toMap(x1, z1), toMap(x2, z2)
 	local f = Instance.new("Frame")
 	f.BorderSizePixel = 0
@@ -89,14 +93,14 @@ local function line(x1: number, z1: number, x2: number, z2: number)
 	if z1 == z2 then
 		f.AnchorPoint = Vector2.new(0, 0.5)
 		f.Position = UDim2.fromScale(math.min(a.X, b.X), a.Y)
-		f.Size = UDim2.new(math.abs(a.X - b.X), 2, 0, 2)
+		f.Size = UDim2.new(math.abs(a.X - b.X), thickness, 0, thickness)
 	else
 		f.AnchorPoint = Vector2.new(0.5, 0)
 		f.Position = UDim2.fromScale(a.X, math.min(a.Y, b.Y))
-		f.Size = UDim2.new(0, 2, math.abs(a.Y - b.Y), 2)
+		f.Size = UDim2.new(0, thickness, math.abs(a.Y - b.Y), thickness)
 	end
 	f.ZIndex = 2
-	f.Parent = staticLayer
+	f.Parent = parent
 end
 
 local function icon(parent: Instance, text: string, x: number, z: number, size: number)
@@ -112,34 +116,122 @@ local function icon(parent: Instance, text: string, x: number, z: number, size: 
 	l.Parent = parent
 end
 
-local function drawStatic()
-	staticLayer:ClearAllChildren()
-	table.clear(shelters)
+-- Views ------------------------------------------------------------------------------------------
+
+local function newView(clip: Frame, iconSize: number, dotScale: number, youInWorld: boolean): View
+	local world = Instance.new("Frame")
+	world.BackgroundTransparency = 1
+	world.Size = UDim2.fromScale(1, 1)
+	world.Parent = clip
+	local static = Instance.new("Frame")
+	static.BackgroundTransparency = 1
+	static.Size = UDim2.fromScale(1, 1)
+	static.Parent = world
+	local dynamic = Instance.new("Frame")
+	dynamic.BackgroundTransparency = 1
+	dynamic.Size = UDim2.fromScale(1, 1)
+	dynamic.ZIndex = 2
+	dynamic.Parent = world
+
+	local band = Instance.new("Frame")
+	band.BorderSizePixel = 0
+	band.Visible = false
+	band.ZIndex = 4
+	band.Parent = dynamic
+	local bandGradient = Instance.new("UIGradient")
+	bandGradient.Rotation = 90
+	-- Bright at the front (bottom edge, moving toward the street), fading behind it.
+	bandGradient.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.85),
+		NumberSequenceKeypoint.new(0.75, 0.45),
+		NumberSequenceKeypoint.new(1, 0.15),
+	})
+	bandGradient.Parent = band
+	local frontLine = Instance.new("Frame")
+	frontLine.BorderSizePixel = 0
+	frontLine.AnchorPoint = Vector2.new(0, 0.5)
+	frontLine.Size = UDim2.new(1, 0, 0, 3)
+	frontLine.Visible = false
+	frontLine.ZIndex = 5
+	frontLine.Parent = dynamic
+	local chevrons: { TextLabel } = {}
+	for i = 1, 6 do
+		local c = Instance.new("TextLabel")
+		c.BackgroundTransparency = 1
+		c.AnchorPoint = Vector2.new(0.5, 0.5)
+		c.Size = UDim2.fromOffset(iconSize, iconSize)
+		c.Font = UI.Font
+		c.TextScaled = true
+		c.Text = "▼"
+		c.Visible = false
+		c.ZIndex = 5
+		c.Parent = dynamic
+		chevrons[i] = c
+	end
+
+	-- You: in the minimap the arrow stays in the middle; on the big map it moves.
+	local you = Instance.new("TextLabel")
+	you.AnchorPoint = Vector2.new(0.5, 0.5)
+	you.Position = UDim2.fromScale(0.5, 0.5)
+	you.Size = UDim2.fromOffset(iconSize + 8, iconSize + 8)
+	you.BackgroundTransparency = 1
+	you.Font = UI.Font
+	you.TextScaled = true
+	you.TextColor3 = UI.Gold
+	you.TextStrokeTransparency = 0
+	you.Text = "▲"
+	you.ZIndex = 10
+	you.Parent = if youInWorld then dynamic else clip
+
+	return {
+		clip = clip,
+		world = world,
+		static = static,
+		dynamic = dynamic,
+		band = band,
+		bandGradient = bandGradient,
+		frontLine = frontLine,
+		chevrons = chevrons,
+		dots = {},
+		shelters = {},
+		you = you,
+		iconSize = iconSize,
+		dotScale = dotScale,
+	}
+end
+
+local function drawStatic(view: View)
+	local layer = view.static
+	layer:ClearAllChildren()
+	table.clear(view.shelters)
+	local s = view.iconSize
 	-- Street, station and the building floor (glowing toward the fire)
-	local street = rect(staticLayer, -X_HALF, Z_MIN, X_HALF, 0, UI.White)
+	local street = rect(layer, -X_HALF, Z_MIN, X_HALF, 0, UI.White)
 	UI.Gradient(street, Color3.fromRGB(60, 62, 72), Color3.fromRGB(95, 45, 45))
-	rect(staticLayer, -X_HALF, -26, X_HALF, -4, Color3.fromRGB(38, 40, 46))
+	rect(layer, -X_HALF, -26, X_HALF, -4, Color3.fromRGB(38, 40, 46))
 	local pad = toMap(0, -15)
 	local padDot = Instance.new("Frame")
 	padDot.AnchorPoint = Vector2.new(0.5, 0.5)
 	padDot.Position = UDim2.fromScale(pad.X, pad.Y)
-	padDot.Size = UDim2.fromOffset(14, 14)
+	padDot.Size = UDim2.fromOffset(s + 4, s + 4)
 	padDot.BackgroundColor3 = UI.Gold
 	padDot.ZIndex = 3
-	padDot.Parent = staticLayer
+	padDot.Parent = layer
 	UI.Round(padDot)
 	UI.Stroke(padDot, UI.White, 2)
-	icon(staticLayer, "🐾", 0, -15, 10)
-	icon(staticLayer, "🚒", 0, Z_MIN + 12, 16)
-	local floor = rect(staticLayer, -MAZE_HALF, 0, MAZE_HALF, Z_MAX, UI.White)
+	icon(layer, "🐾", 0, -15, s - 2)
+	icon(layer, "🚒", 0, Z_MIN + 12, s + 4)
+	local floor = rect(layer, -MAZE_HALF, 0, MAZE_HALF, Z_MAX, UI.White)
 	UI.Gradient(floor, Color3.fromRGB(120, 50, 30), Color3.fromRGB(40, 44, 60))
-	icon(staticLayer, "🔥", MAZE_HALF * 0.6, Z_MAX - 8, 14)
-	icon(staticLayer, "🔥", -MAZE_HALF * 0.6, Z_MAX - 8, 14)
+	icon(layer, "🔥", MAZE_HALF * 0.6, Z_MAX - 8, s + 2)
+	icon(layer, "🔥", -MAZE_HALF * 0.6, Z_MAX - 8, s + 2)
+	icon(layer, "🔥", 0, Z_MAX - 8, s + 2)
 
 	local layout = workspace:GetAttribute("MazeLayout")
 	if typeof(layout) ~= "string" or #layout < W * D * 2 then
 		return
 	end
+	local thickness = if view.iconSize > 14 then 3 else 2
 	for y = 1, D do
 		for x = 1, W do
 			local i = (y - 1) * W + x
@@ -148,68 +240,56 @@ local function drawStatic()
 			local x0, x1 = (x - 1) * CS - MAZE_HALF, x * CS - MAZE_HALF
 			local z0, z1 = (y - 1) * CS, y * CS
 			if kind == "s" then
-				local room = rect(staticLayer, x0 + 2, z0 + 2, x1 - 2, z1 - 2, Color3.fromRGB(60, 210, 110), 0.25)
+				local room = rect(layer, x0 + 2, z0 + 2, x1 - 2, z1 - 2, Color3.fromRGB(60, 210, 110), 0.25)
 				UI.Corner(room, 4)
-				table.insert(shelters, room)
-				icon(staticLayer, "🛡️", (x0 + x1) / 2, (z0 + z1) / 2, 12)
+				table.insert(view.shelters, room)
+				icon(layer, "🛡️", (x0 + x1) / 2, (z0 + z1) / 2, s)
 			elseif kind == "e" then
-				local room = rect(staticLayer, x0 + 2, z0 + 2, x1 - 2, z1 - 2, Color3.fromRGB(160, 90, 230), 0.3)
+				local room = rect(layer, x0 + 2, z0 + 2, x1 - 2, z1 - 2, Color3.fromRGB(160, 90, 230), 0.3)
 				UI.Corner(room, 4)
-				icon(staticLayer, "🛗", (x0 + x1) / 2, (z0 + z1) / 2, 12)
+				icon(layer, "🛗", (x0 + x1) / 2, (z0 + z1) / 2, s)
 			end
 			if bit32.band(bits, 1) == 0 then
-				line(x0, z1, x1, z1)
+				line(layer, x0, z1, x1, z1, thickness)
 			end
 			if bit32.band(bits, 4) == 0 then
-				line(x1, z0, x1, z1)
+				line(layer, x1, z0, x1, z1, thickness)
 			end
 			if x == 1 and bit32.band(bits, 8) == 0 then
-				line(x0, z0, x0, z1)
+				line(layer, x0, z0, x0, z1, thickness)
 			end
 			if y == 1 and bit32.band(bits, 2) == 0 then
-				line(x0, z0, x1, z0)
+				line(layer, x0, z0, x1, z0, thickness)
 			end
 		end
 	end
 end
 
--- Pool of dots reused every refresh.
-local dots: { Frame } = {}
-local function dot(index: number, x: number, z: number, color: Color3, size: number, outline: Color3)
-	local f = dots[index]
+local function dot(view: View, index: number, x: number, z: number, color: Color3, size: number, outline: Color3)
+	local f = view.dots[index]
 	if not f then
 		local made = Instance.new("Frame")
 		made.AnchorPoint = Vector2.new(0.5, 0.5)
 		made.BorderSizePixel = 0
 		made.ZIndex = 6
-		made.Parent = dynamicLayer
+		made.Parent = view.dynamic
 		UI.Round(made)
 		UI.Stroke(made, Color3.new(0, 0, 0), 1.5, 0.2).Name = "Outline"
-		dots[index] = made
+		view.dots[index] = made
 		f = made
 	end
 	local p = toMap(x, z)
 	f.Position = UDim2.fromScale(p.X, p.Y)
-	f.Size = UDim2.fromOffset(size, size)
+	local px = math.floor(size * view.dotScale)
+	f.Size = UDim2.fromOffset(px, px)
 	f.BackgroundColor3 = color
 	local stroke = f:FindFirstChild("Outline") :: UIStroke
 	stroke.Color = outline
 	f.Visible = true
 end
 
-local function refreshDots()
+local function refreshDots(view: View)
 	local n = 0
-	local petsFolder = workspace:FindFirstChild("TrappedPets")
-	if petsFolder then
-		for _, pet in petsFolder:GetChildren() do
-			if pet:IsA("Model") then
-				local def = Pets.ById[(pet:GetAttribute("PetId") :: string?) or ""]
-				local pos = pet:GetPivot().Position
-				n += 1
-				dot(n, pos.X, pos.Z, if def then Pets.RarityColors[def.rarity] else UI.White, 7, Color3.new(0, 0, 0))
-			end
-		end
-	end
 	local flares = workspace:FindFirstChild("Flares")
 	if flares then
 		for _, flare in flares:GetChildren() do
@@ -217,6 +297,7 @@ local function refreshDots()
 				n += 1
 				local big = flare.Name == "BigFire"
 				dot(
+					view,
 					n,
 					flare.Position.X,
 					flare.Position.Z,
@@ -232,11 +313,11 @@ local function refreshDots()
 		if other ~= player and character then
 			local pos = character:GetPivot().Position
 			n += 1
-			dot(n, pos.X, pos.Z, Color3.fromRGB(90, 180, 255), 9, UI.White)
+			dot(view, n, pos.X, pos.Z, Color3.fromRGB(90, 180, 255), 9, UI.White)
 		end
 	end
-	for i = n + 1, #dots do
-		dots[i].Visible = false
+	for i = n + 1, #view.dots do
+		view.dots[i].Visible = false
 	end
 end
 
@@ -251,19 +332,12 @@ local function waveFront(): (number?, number?, Types.Element?)
 	return front, s.thickness, if wave then wave.element else "Fire"
 end
 
--- Every frame: keep you centred, draw the wave, point at it when it is off the map.
-local function render(myX: number, myZ: number)
-	local wPx, hPx = WORLD_W * zoom, WORLD_H * zoom
-	world.Size = UDim2.fromOffset(wPx, hPx)
-	local me = toMap(myX, myZ)
-	world.Position = UDim2.fromOffset(R - me.X * wPx, R - me.Y * hPx)
-
+local function renderWave(view: View)
 	local front, thickness, element = waveFront()
 	if not (front and thickness and element) then
-		band.Visible = false
-		frontLine.Visible = false
-		edgeArrow.Visible = false
-		for _, c in chevrons do
+		view.band.Visible = false
+		view.frontLine.Visible = false
+		for _, c in view.chevrons do
 			c.Visible = false
 		end
 		return
@@ -273,27 +347,20 @@ local function render(myX: number, myZ: number)
 	local zLow, zHigh = math.max(front, Z_MIN), math.min(front + thickness, Z_MAX)
 	if zHigh > zLow then
 		local top, bottom = toMap(0, zHigh), toMap(0, zLow)
-		band.Position = UDim2.fromScale(0, top.Y)
-		band.Size = UDim2.fromScale(1, bottom.Y - top.Y)
-		band.BackgroundColor3 = color
-		-- Bright at the front (bottom edge, moving toward the street), fading behind it.
-		bandGradient.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.85),
-			NumberSequenceKeypoint.new(0.75, 0.45),
-			NumberSequenceKeypoint.new(1, 0.15),
-		})
-		band.Visible = true
+		view.band.Position = UDim2.fromScale(0, top.Y)
+		view.band.Size = UDim2.fromScale(1, bottom.Y - top.Y)
+		view.band.BackgroundColor3 = color
+		view.band.Visible = true
 	else
-		band.Visible = false
+		view.band.Visible = false
 	end
 	local f = toMap(0, front)
-	frontLine.Position = UDim2.fromScale(0, f.Y)
-	frontLine.BackgroundColor3 = if isFire then Color3.fromRGB(255, 220, 120) else Color3.fromRGB(235, 235, 245)
-	frontLine.Visible = front > Z_MIN
-	-- Chevrons marching just ahead of the front
+	view.frontLine.Position = UDim2.fromScale(0, f.Y)
+	view.frontLine.BackgroundColor3 = if isFire then Color3.fromRGB(255, 220, 120) else Color3.fromRGB(235, 235, 245)
+	view.frontLine.Visible = front > Z_MIN
 	local t = os.clock()
-	for i, c in chevrons do
-		local u = (i - 0.5) / #chevrons
+	for i, c in view.chevrons do
+		local u = (i - 0.5) / #view.chevrons
 		local bob = (t * 1.5 + i * 0.37) % 1
 		local p = toMap(X_HALF - u * WORLD_W, front - 6 - bob * 14)
 		c.Position = UDim2.fromScale(p.X, p.Y)
@@ -301,19 +368,16 @@ local function render(myX: number, myZ: number)
 		c.TextTransparency = bob
 		c.Visible = front > Z_MIN
 	end
-	-- Off the circle? Point at it from the ring with the distance.
-	local distance = myZ - front
-	local pixels = math.abs(distance) * zoom
-	if pixels > R - 14 then
-		edgeArrow.Visible = true
-		local above = front > myZ
-		edgeArrow.Text = if above
-			then `▲ {math.floor(math.abs(distance))}`
-			else `▼ {math.floor(math.abs(distance))}`
-		edgeArrow.Position = if above then UDim2.new(0.5, 0, 0, 14) else UDim2.new(0.5, 0, 1, -14)
-		edgeArrow.TextColor3 = if isFire then Color3.fromRGB(255, 200, 120) else Color3.fromRGB(230, 230, 240)
-	else
-		edgeArrow.Visible = false
+end
+
+local function pulseShelters(view: View, now: number)
+	local s = waveState
+	local _, _, element = waveFront()
+	local warned = if s.phase == "Warning" and s.waveId then WaveTypes[s.waveId] else nil
+	local fire = element == "Fire" or (warned ~= nil and warned.element == "Fire")
+	local pulse = if fire then 0.5 + 0.5 * math.sin(now * 8) else 0
+	for _, room in view.shelters do
+		room.BackgroundTransparency = if fire then 0.05 + pulse * 0.4 else 0.25
 	end
 end
 
@@ -345,6 +409,29 @@ local function statusText(myZ: number): (string, Color3)
 	return "", UI.Dark
 end
 
+local function pill(parent: Instance, size: UDim2): (TextLabel, UIGradient)
+	local p = Instance.new("TextLabel")
+	p.Size = size
+	p.BackgroundColor3 = UI.White
+	p.Font = UI.Font
+	p.TextScaled = true
+	p.TextColor3 = UI.White
+	p.TextStrokeTransparency = 0.5
+	p.Parent = parent
+	UI.Round(p)
+	local gradient = UI.Gradient(p, UI.Good, UI.Good)
+	UI.Stroke(p, UI.White, 2, 0.4)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 8)
+	pad.PaddingRight = UDim.new(0, 8)
+	pad.PaddingTop = UDim.new(0, 3)
+	pad.PaddingBottom = UDim.new(0, 3)
+	pad.Parent = p
+	return p, gradient
+end
+
+-- Controller -----------------------------------------------------------------------------------
+
 function MinimapController.Start()
 	-- Roblox chat lives in the top-left by default; move it so the map can sit there.
 	task.spawn(function()
@@ -358,93 +445,37 @@ function MinimapController.Start()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Minimap"
 	gui.ResetOnSpawn = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.DisplayOrder = 5
 	gui.Parent = player:WaitForChild("PlayerGui")
 
+	-- Minimap -----------------------------------------------------------------------------------
 	local holder = Instance.new("Frame")
 	holder.BackgroundTransparency = 1
-	holder.Position = UDim2.fromOffset(14, 58)
-	holder.Size = UDim2.fromOffset(SIZE, SIZE + 40)
+	holder.Position = UDim2.fromOffset(12, TOP)
+	holder.Size = UDim2.fromOffset(SIZE, SIZE + 36)
 	holder.Parent = gui
 	local scale = Instance.new("UIScale")
 	scale.Parent = holder
 
-	-- Outer ring: thick gradient stroke + compass markers
-	local ring = Instance.new("Frame")
-	ring.Size = UDim2.fromOffset(SIZE, SIZE)
-	ring.BackgroundColor3 = UI.Darker
-	ring.Parent = holder
-	UI.Corner(ring, 18)
-	local ringStroke = UI.Stroke(ring, UI.White, 5)
-	UI.Gradient(ringStroke, Color3.fromRGB(255, 140, 60), Color3.fromRGB(60, 150, 235))
+	local frame = Instance.new("Frame")
+	frame.Size = UDim2.fromOffset(SIZE, SIZE)
+	frame.BackgroundColor3 = UI.Darker
+	frame.Parent = holder
+	UI.Corner(frame, 18)
+	local frameStroke = UI.Stroke(frame, UI.White, 4)
+	UI.Gradient(frameStroke, Color3.fromRGB(255, 140, 60), Color3.fromRGB(60, 150, 235))
 
-	-- The map itself. Plain ClipsDescendants (rectangular) always works; a CanvasGroup
-	-- circle mask is skipped by Roblox on some devices/graphics levels, which made the
-	-- whole map spill out of its frame.
-	local circle = Instance.new("Frame")
-	circle.Size = UDim2.fromScale(1, 1)
-	circle.BackgroundColor3 = Color3.fromRGB(28, 30, 40)
-	circle.ClipsDescendants = true
-	circle.Parent = ring
-	UI.Corner(circle, 16)
+	local clip = Instance.new("Frame")
+	clip.Size = UDim2.fromScale(1, 1)
+	clip.BackgroundColor3 = Color3.fromRGB(28, 30, 40)
+	clip.ClipsDescendants = true -- rectangular clipping works on every device
+	clip.Parent = frame
+	UI.Corner(clip, 16)
+	local mini = newView(clip, 12, 1, false)
 
-	world = Instance.new("Frame")
-	world.BackgroundTransparency = 1
-	world.Parent = circle
-	staticLayer = Instance.new("Frame")
-	staticLayer.BackgroundTransparency = 1
-	staticLayer.Size = UDim2.fromScale(1, 1)
-	staticLayer.Parent = world
-	dynamicLayer = Instance.new("Frame")
-	dynamicLayer.BackgroundTransparency = 1
-	dynamicLayer.Size = UDim2.fromScale(1, 1)
-	dynamicLayer.ZIndex = 2
-	dynamicLayer.Parent = world
-
-	band = Instance.new("Frame")
-	band.BorderSizePixel = 0
-	band.BackgroundColor3 = FIRE_COLOR
-	band.Visible = false
-	band.ZIndex = 4
-	band.Parent = dynamicLayer
-	bandGradient = Instance.new("UIGradient")
-	bandGradient.Rotation = 90
-	bandGradient.Parent = band
-	frontLine = Instance.new("Frame")
-	frontLine.BorderSizePixel = 0
-	frontLine.AnchorPoint = Vector2.new(0, 0.5)
-	frontLine.Size = UDim2.new(1, 0, 0, 3)
-	frontLine.Visible = false
-	frontLine.ZIndex = 5
-	frontLine.Parent = dynamicLayer
-	for i = 1, 6 do
-		local c = Instance.new("TextLabel")
-		c.BackgroundTransparency = 1
-		c.AnchorPoint = Vector2.new(0.5, 0.5)
-		c.Size = UDim2.fromOffset(14, 14)
-		c.Font = UI.Font
-		c.TextScaled = true
-		c.Text = "▼"
-		c.Visible = false
-		c.ZIndex = 5
-		c.Parent = dynamicLayer
-		chevrons[i] = c
-	end
-
-	-- You: always in the middle, the arrow turns with your character
-	local arrow = Instance.new("TextLabel")
-	arrow.AnchorPoint = Vector2.new(0.5, 0.5)
-	arrow.Position = UDim2.fromScale(0.5, 0.5)
-	arrow.Size = UDim2.fromOffset(22, 22)
-	arrow.BackgroundTransparency = 1
-	arrow.Font = UI.Font
-	arrow.TextScaled = true
-	arrow.TextColor3 = UI.Gold
-	arrow.TextStrokeTransparency = 0
-	arrow.Text = "▲"
-	arrow.ZIndex = 10
-	arrow.Parent = circle
-
-	edgeArrow = Instance.new("TextLabel")
+	-- Off-map wave arrow (minimap only)
+	local edgeArrow = Instance.new("TextLabel")
 	edgeArrow.AnchorPoint = Vector2.new(0.5, 0.5)
 	edgeArrow.Size = UDim2.fromOffset(70, 18)
 	edgeArrow.BackgroundColor3 = UI.Darker
@@ -453,67 +484,156 @@ function MinimapController.Start()
 	edgeArrow.TextScaled = true
 	edgeArrow.Visible = false
 	edgeArrow.ZIndex = 11
-	edgeArrow.Parent = circle
+	edgeArrow.Parent = clip
 	UI.Round(edgeArrow)
 
-	-- Compass badges on the ring: fire is up, the station is down
-	local function badge(text: string, position: UDim2, color: Color3)
-		local b = Instance.new("TextLabel")
-		b.AnchorPoint = Vector2.new(0.5, 0.5)
-		b.Position = position
-		b.Size = UDim2.fromOffset(28, 28)
-		b.BackgroundColor3 = color
-		b.Font = UI.Font
-		b.TextScaled = true
-		b.Text = text
-		b.ZIndex = 12
-		b.Parent = ring
-		UI.Round(b)
-		UI.Stroke(b, UI.White, 2)
-	end
-	badge("🔥", UDim2.fromScale(0.5, 0), Color3.fromRGB(200, 70, 30))
-	badge("🚒", UDim2.fromScale(0.5, 1), Color3.fromRGB(50, 110, 200))
+	-- Click anywhere on the minimap to open the big map
+	local openButton = Instance.new("TextButton")
+	openButton.BackgroundTransparency = 1
+	openButton.Size = UDim2.fromScale(1, 1)
+	openButton.Text = ""
+	openButton.ZIndex = 20
+	openButton.Parent = frame
 
-	-- Zoom button + M key
-	local zoomButton = UI.Button(ring, "🔍", Color3.fromRGB(70, 80, 110), UDim2.fromOffset(30, 30))
-	zoomButton.AnchorPoint = Vector2.new(0.5, 0.5)
-	zoomButton.Position = UDim2.fromScale(0.86, 0.86)
-	zoomButton.ZIndex = 12
+	local zoom = ZOOM_NEAR
+	local zoomButton = UI.Button(frame, "🔍", Color3.fromRGB(70, 80, 110), UDim2.fromOffset(30, 30))
+	zoomButton.AnchorPoint = Vector2.new(1, 1)
+	zoomButton.Position = UDim2.new(1, -6, 1, -6)
+	zoomButton.ZIndex = 21
 	UI.Round(zoomButton)
-	local function toggleZoom()
+	zoomButton.Activated:Connect(function()
 		zoom = if zoom == ZOOM_NEAR then ZOOM_FAR else ZOOM_NEAR
 		zoomButton.Text = if zoom == ZOOM_NEAR then "🔍" else "🔎"
+	end)
+
+	local hint = Instance.new("TextLabel")
+	hint.AnchorPoint = Vector2.new(0, 0)
+	hint.Position = UDim2.fromOffset(6, 6)
+	hint.Size = UDim2.fromOffset(74, 18)
+	hint.BackgroundColor3 = UI.Darker
+	hint.BackgroundTransparency = 0.25
+	hint.Font = UI.Font
+	hint.TextScaled = true
+	hint.TextColor3 = UI.White
+	hint.Text = "🗺️ M = big"
+	hint.ZIndex = 21
+	hint.Parent = frame
+	UI.Round(hint)
+
+	local miniPill, miniPillGradient = pill(holder, UDim2.fromOffset(SIZE, 26))
+	miniPill.Position = UDim2.fromOffset(0, SIZE + 8)
+
+	-- Big map ------------------------------------------------------------------------------------
+	local backdrop = Instance.new("TextButton") -- a button so clicks don't fall through
+	backdrop.AutoButtonColor = false
+	backdrop.Text = ""
+	backdrop.Size = UDim2.fromScale(1, 1)
+	backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
+	backdrop.BackgroundTransparency = 0.35
+	backdrop.Visible = false
+	backdrop.ZIndex = 50
+	backdrop.Parent = gui
+
+	local bigPanel = UI.Panel(backdrop, "BigMap")
+	bigPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+	bigPanel.Position = UDim2.fromScale(0.5, 0.52)
+	bigPanel.Size = UDim2.fromScale(0.9, 0.88)
+	bigPanel.ZIndex = 51
+
+	local title = UI.Label(bigPanel, "🗺️ MAP", UDim2.new(1, -80, 0, 34), UI.White, 32)
+	title.Position = UDim2.fromOffset(14, 8)
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.ZIndex = 52
+	local close = UI.Button(bigPanel, "✕", UI.Danger, UDim2.fromOffset(40, 40))
+	close.AnchorPoint = Vector2.new(1, 0)
+	close.Position = UDim2.new(1, -10, 0, 6)
+	close.ZIndex = 53
+	UI.Round(close)
+
+	-- Map area keeps the world's proportions, centred in the panel
+	local area = Instance.new("Frame")
+	area.BackgroundTransparency = 1
+	area.Position = UDim2.fromOffset(10, 50)
+	area.Size = UDim2.new(1, -200, 1, -60)
+	area.ZIndex = 52
+	area.Parent = bigPanel
+	local bigFrame = Instance.new("Frame")
+	bigFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+	bigFrame.Position = UDim2.fromScale(0.5, 0.5)
+	bigFrame.Size = UDim2.fromScale(1, 1)
+	bigFrame.BackgroundColor3 = Color3.fromRGB(28, 30, 40)
+	bigFrame.ClipsDescendants = true
+	bigFrame.ZIndex = 52
+	bigFrame.Parent = area
+	UI.Corner(bigFrame, 14)
+	UI.Stroke(bigFrame, UI.White, 3, 0.3)
+	local aspect = Instance.new("UIAspectRatioConstraint")
+	aspect.AspectRatio = WORLD_W / WORLD_H
+	aspect.Parent = bigFrame
+	local big = newView(bigFrame, 20, 1.6, true)
+
+	-- Legend + status on the right side of the big map
+	local side = Instance.new("Frame")
+	side.BackgroundTransparency = 1
+	side.AnchorPoint = Vector2.new(1, 0)
+	side.Position = UDim2.new(1, -12, 0, 54)
+	side.Size = UDim2.new(0, 176, 1, -66)
+	side.ZIndex = 52
+	side.Parent = bigPanel
+	local sideLayout = Instance.new("UIListLayout")
+	sideLayout.Padding = UDim.new(0, 6)
+	sideLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	sideLayout.Parent = side
+	local bigPill, bigPillGradient = pill(side, UDim2.new(1, 0, 0, 34))
+	bigPill.ZIndex = 53
+	bigPill.LayoutOrder = 0
+	local entries = {
+		{ symbol = "▲", color = UI.Gold, text = "You" },
+		{ symbol = "●", color = Color3.fromRGB(90, 180, 255), text = "Other players" },
+		{ symbol = "🛡️", color = Color3.fromRGB(60, 210, 110), text = "Shelter (close the door!)" },
+		{ symbol = "🛗", color = Color3.fromRGB(160, 90, 230), text = "Elevator = TRAP" },
+		{ symbol = "●", color = Color3.fromRGB(255, 170, 40), text = "Small fire" },
+		{ symbol = "●", color = Color3.fromRGB(255, 50, 20), text = "Big fire: go around" },
+		{ symbol = "🐾", color = UI.Gold, text = "Pet triage (drop-off)" },
+	}
+	for i, entry in entries do
+		local row = UI.Label(side, `{entry.symbol}  {entry.text}`, UDim2.new(1, 0, 0, 24), entry.color, 20)
+		row.TextXAlignment = Enum.TextXAlignment.Left
+		row.ZIndex = 53
+		row.LayoutOrder = i
 	end
-	zoomButton.Activated:Connect(toggleZoom)
-	ContextActionService:BindAction("ToggleMapZoom", function(_, inputState)
+	local bigOpen = false
+	local function setBig(open: boolean)
+		bigOpen = open
+		backdrop.Visible = open
+		if open then
+			local name = workspace:GetAttribute("ThemeName")
+			title.Text = if typeof(name) == "string" then `🗺️ {name}` else "🗺️ MAP"
+			UI.Pop(bigPanel, 0.85)
+		end
+	end
+	openButton.Activated:Connect(function()
+		setBig(true)
+	end)
+	close.Activated:Connect(function()
+		setBig(false)
+	end)
+	backdrop.Activated:Connect(function()
+		setBig(false)
+	end)
+	ContextActionService:BindAction("ToggleBigMap", function(_, inputState, input)
 		if inputState == Enum.UserInputState.Begin then
-			toggleZoom()
+			if input.KeyCode == Enum.KeyCode.M then
+				setBig(not bigOpen)
+			elseif bigOpen then -- Escape
+				setBig(false)
+			end
 		end
 		return Enum.ContextActionResult.Pass
-	end, false, Enum.KeyCode.M)
+	end, false, Enum.KeyCode.M, Enum.KeyCode.Escape)
 
-	-- Status pill under the circle
-	statusPill = Instance.new("TextLabel")
-	statusPill.AnchorPoint = Vector2.new(0.5, 0)
-	statusPill.Position = UDim2.new(0.5, 0, 0, SIZE + 10)
-	statusPill.Size = UDim2.fromOffset(SIZE + 20, 28)
-	statusPill.BackgroundColor3 = UI.White
-	statusPill.Font = UI.Font
-	statusPill.TextScaled = true
-	statusPill.TextColor3 = UI.White
-	statusPill.TextStrokeTransparency = 0.5
-	statusPill.Parent = holder
-	UI.Round(statusPill)
-	local pillGradient = UI.Gradient(statusPill, UI.Good, UI.Good)
-	UI.Stroke(statusPill, UI.White, 2, 0.4)
-	local pillPad = Instance.new("UIPadding")
-	pillPad.PaddingLeft = UDim.new(0, 8)
-	pillPad.PaddingRight = UDim.new(0, 8)
-	pillPad.PaddingTop = UDim.new(0, 3)
-	pillPad.PaddingBottom = UDim.new(0, 3)
-	pillPad.Parent = statusPill
-
-	-- Shrink a little on small screens (phones)
+	-- Shrink on small screens (phones). Menu buttons sit right under the minimap
+	-- (MenuController uses the same numbers).
 	local function rescale()
 		local camera = workspace.CurrentCamera
 		local height = if camera then camera.ViewportSize.Y else 800
@@ -525,39 +645,66 @@ function MinimapController.Start()
 	end
 	rescale()
 
+	-- Data + drawing ---------------------------------------------------------------------------
 	Remotes.WaveState.OnClientEvent:Connect(function(state: Types.WaveState)
 		waveState = state
 	end)
-	workspace:GetAttributeChangedSignal("MazeLayout"):Connect(drawStatic)
-	drawStatic()
+	local function redrawStatic()
+		drawStatic(mini)
+		drawStatic(big)
+	end
+	workspace:GetAttributeChangedSignal("MazeLayout"):Connect(redrawStatic)
+	redrawStatic()
 
-	local lastDots = 0
+	local lastSlow = 0
 	RunService.RenderStepped:Connect(function()
 		local character = player.Character
 		local pivot = if character then character:GetPivot() else CFrame.new(0, 0, -30)
-		render(pivot.X, pivot.Z)
+		local myX, myZ = pivot.X, pivot.Z
 		local look = pivot.LookVector
-		arrow.Rotation = math.deg(math.atan2(-look.X, look.Z))
+		local heading = math.deg(math.atan2(-look.X, look.Z))
+
+		-- Minimap: keep you in the middle
+		local wPx, hPx = WORLD_W * zoom, WORLD_H * zoom
+		mini.world.Size = UDim2.fromOffset(wPx, hPx)
+		local me = toMap(myX, myZ)
+		mini.world.Position = UDim2.fromOffset(SIZE / 2 - me.X * wPx, SIZE / 2 - me.Y * hPx)
+		mini.you.Rotation = heading
+		renderWave(mini)
+
+		-- Off-map wave arrow on the minimap
+		local front = waveFront()
+		if front and math.abs(myZ - front) * zoom > SIZE / 2 - 14 then
+			local above = front > myZ
+			edgeArrow.Text = `{if above then "▲" else "▼"} {math.floor(math.abs(myZ - front))}`
+			edgeArrow.Position = if above then UDim2.new(0.5, 0, 0, 14) else UDim2.new(0.5, 0, 1, -14)
+			edgeArrow.Visible = true
+		else
+			edgeArrow.Visible = false
+		end
+
+		-- Big map: you move on it
+		if bigOpen then
+			big.you.Position = UDim2.fromScale(me.X, me.Y)
+			big.you.Rotation = heading
+			renderWave(big)
+		end
 
 		local now = os.clock()
-		if now - lastDots > 0.15 then
-			lastDots = now
-			refreshDots()
-			local text, color = statusText(pivot.Z)
-			statusPill.Text = text
-			pillGradient.Color = ColorSequence.new(UI.Lighten(color, 0.2), UI.Darken(color, 0.15))
-			-- Shelters pulse during fire waves: that's where to go.
-			local _, _, element = waveFront()
-			local warnFire = (
-				waveState.phase == "Warning"
-				and waveState.waveId ~= nil
-				and WaveTypes[waveState.waveId] ~= nil
-				and WaveTypes[waveState.waveId].element == "Fire"
-			) or element == "Fire"
-			local pulse = if warnFire then 0.5 + 0.5 * math.sin(now * 8) else 0
-			for _, room in shelters do
-				room.BackgroundTransparency = if warnFire then 0.05 + pulse * 0.4 else 0.25
+		if now - lastSlow > 0.15 then
+			lastSlow = now
+			refreshDots(mini)
+			pulseShelters(mini, now)
+			if bigOpen then
+				refreshDots(big)
+				pulseShelters(big, now)
 			end
+			local text, color = statusText(myZ)
+			local seq = ColorSequence.new(UI.Lighten(color, 0.2), UI.Darken(color, 0.15))
+			miniPill.Text = text
+			miniPillGradient.Color = seq
+			bigPill.Text = text
+			bigPillGradient.Color = seq
 		end
 	end)
 end

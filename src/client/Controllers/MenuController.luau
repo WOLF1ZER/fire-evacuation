@@ -377,12 +377,12 @@ function MenuController.Start()
 	sideLayout.Parent = side
 	local sideScale = Instance.new("UIScale")
 	sideScale.Parent = side
-	-- Same scaling as the minimap (MinimapController): 58px from the top, map + pill = 248px.
+	-- Same scaling as the minimap (MinimapController): 6px from the top, map + pill = 240px.
 	local function placeSide()
 		local camera = workspace.CurrentCamera
 		local s = math.clamp((if camera then camera.ViewportSize.Y else 800) / 820, 0.6, 1)
 		sideScale.Scale = s
-		side.Position = UDim2.fromOffset(14, 58 + 248 * s)
+		side.Position = UDim2.fromOffset(6, 6 + 240 * s)
 	end
 	if workspace.CurrentCamera then
 		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(placeSide)
