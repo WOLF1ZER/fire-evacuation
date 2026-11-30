@@ -572,7 +572,7 @@ function MinimapController.Start()
 	local area = Instance.new("Frame")
 	area.BackgroundTransparency = 1
 	area.Position = UDim2.fromOffset(10, 50)
-	area.Size = UDim2.new(1, -200, 1, -60)
+	area.Size = UDim2.new(1, -230, 1, -60)
 	area.ZIndex = 52
 	area.Parent = bigPanel
 	local bigFrame = Instance.new("Frame")
@@ -592,11 +592,16 @@ function MinimapController.Start()
 	local big = newView(bigInner, 20, 1.6, true)
 
 	-- Legend + status on the right side of the big map
-	local side = Instance.new("Frame")
+	local side = Instance.new("ScrollingFrame") -- scrolls on small screens
 	side.BackgroundTransparency = 1
+	side.BorderSizePixel = 0
+	side.ScrollBarThickness = 4
+	side.ScrollBarImageColor3 = UI.Muted
+	side.CanvasSize = UDim2.new()
+	side.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	side.AnchorPoint = Vector2.new(1, 0)
 	side.Position = UDim2.new(1, -12, 0, 54)
-	side.Size = UDim2.new(0, 176, 1, -66)
+	side.Size = UDim2.new(0, 200, 1, -66)
 	side.ZIndex = 52
 	side.Parent = bigPanel
 	local sideLayout = Instance.new("UIListLayout")
@@ -606,20 +611,105 @@ function MinimapController.Start()
 	local bigPill, bigPillGradient = pill(side, UDim2.new(1, 0, 0, 34))
 	bigPill.ZIndex = 53
 	bigPill.LayoutOrder = 0
-	local entries = {
-		{ symbol = "▲", color = UI.Gold, text = "You" },
-		{ symbol = "●", color = Color3.fromRGB(90, 180, 255), text = "Other players" },
-		{ symbol = "🛡️", color = Color3.fromRGB(60, 210, 110), text = "Shelter (close the door!)" },
-		{ symbol = "🛗", color = Color3.fromRGB(160, 90, 230), text = "Elevator = TRAP" },
-		{ symbol = "●", color = Color3.fromRGB(255, 170, 40), text = "Small fire" },
-		{ symbol = "●", color = Color3.fromRGB(255, 50, 20), text = "Big fire: go around" },
-		{ symbol = "🐾", color = UI.Gold, text = "Pet triage (drop-off)" },
+	-- Legend: grouped rows, each a dark card with a round coloured icon and white text.
+	type LegendItem = { icon: string, color: Color3, text: string, dot: boolean? }
+	local sections: { { title: string, items: { LegendItem } } } = {
+		{
+			title = "YOU & PLAYERS",
+			items = {
+				{ icon = "▲", color = UI.Gold, text = "You" },
+				{ icon = "", color = Color3.fromRGB(90, 180, 255), text = "Other players", dot = true },
+			},
+		},
+		{
+			title = "SAFE",
+			items = {
+				{ icon = "🛡️", color = Color3.fromRGB(60, 200, 110), text = "Shelter: close the door!" },
+			},
+		},
+		{
+			title = "DANGER",
+			items = {
+				{ icon = "🛗", color = Color3.fromRGB(160, 90, 230), text = "Elevator = trap" },
+				{ icon = "", color = Color3.fromRGB(255, 170, 40), text = "Small fire: spray it", dot = true },
+				{ icon = "", color = Color3.fromRGB(255, 50, 20), text = "Big fire: go around", dot = true },
+			},
+		},
+		{
+			title = "GOAL",
+			items = {
+				{ icon = "🐾", color = UI.Gold, text = "Pet triage (drop-off)" },
+			},
+		},
 	}
-	for i, entry in entries do
-		local row = UI.Label(side, `{entry.symbol}  {entry.text}`, UDim2.new(1, 0, 0, 24), entry.color, 20)
-		row.TextXAlignment = Enum.TextXAlignment.Left
-		row.ZIndex = 53
-		row.LayoutOrder = i
+	local order = 0
+	local function nextOrder(): number
+		order += 1
+		return order
+	end
+	local legendTitle = Instance.new("TextLabel")
+	legendTitle.BackgroundTransparency = 1
+	legendTitle.Size = UDim2.new(1, 0, 0, 24)
+	legendTitle.Font = UI.Font
+	legendTitle.TextSize = 20
+	legendTitle.TextColor3 = UI.White
+	legendTitle.TextXAlignment = Enum.TextXAlignment.Left
+	legendTitle.Text = "📖 Legend"
+	legendTitle.ZIndex = 53
+	legendTitle.LayoutOrder = nextOrder()
+	legendTitle.Parent = side
+	for _, section in sections do
+		local heading = Instance.new("TextLabel")
+		heading.BackgroundTransparency = 1
+		heading.Size = UDim2.new(1, 0, 0, 16)
+		heading.Font = UI.Font
+		heading.TextSize = 13
+		heading.TextColor3 = UI.Muted
+		heading.TextXAlignment = Enum.TextXAlignment.Left
+		heading.Text = section.title
+		heading.ZIndex = 53
+		heading.LayoutOrder = nextOrder()
+		heading.Parent = side
+		for _, item in section.items do
+			local row = Instance.new("Frame")
+			row.Size = UDim2.new(1, 0, 0, 34)
+			row.BackgroundColor3 = UI.Card
+			row.BackgroundTransparency = 0.1
+			row.ZIndex = 53
+			row.LayoutOrder = nextOrder()
+			row.Parent = side
+			UI.Corner(row, 10)
+			UI.Stroke(row, item.color, 1.5, 0.55)
+			local swatch = Instance.new("TextLabel")
+			swatch.AnchorPoint = Vector2.new(0, 0.5)
+			swatch.Position = UDim2.new(0, 5, 0.5, 0)
+			local px = if item.dot then 14 else 24
+			swatch.Size = UDim2.fromOffset(px, px)
+			swatch.BackgroundColor3 = if item.dot then item.color else UI.Darken(item.color, 0.35)
+			swatch.Font = UI.Font
+			swatch.TextScaled = true
+			swatch.TextColor3 = item.color
+			swatch.Text = item.icon
+			swatch.ZIndex = 54
+			swatch.Parent = row
+			UI.Round(swatch)
+			UI.Stroke(swatch, if item.dot then UI.White else item.color, if item.dot then 1.5 else 2)
+			if item.dot then
+				swatch.Position = UDim2.new(0, 10, 0.5, 0)
+			end
+			local label = Instance.new("TextLabel")
+			label.BackgroundTransparency = 1
+			label.Position = UDim2.fromOffset(36, 0)
+			label.Size = UDim2.new(1, -40, 1, 0)
+			label.Font = UI.Font
+			label.TextSize = 15
+			label.TextWrapped = true
+			label.TextColor3 = UI.White
+			label.TextXAlignment = Enum.TextXAlignment.Left
+			label.Text = item.text
+			label.ZIndex = 54
+			label.Parent = row
+		end
 	end
 	local bigOpen = false
 	local function setBig(open: boolean)
