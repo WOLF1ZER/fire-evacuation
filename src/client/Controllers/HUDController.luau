@@ -127,7 +127,8 @@ function HUDController.Start()
 		notice.Visible = true
 		task.delay(3.5, function()
 			if mine == noticeToken then
-				TweenService:Create(notice, TweenInfo.new(0.5), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+				TweenService:Create(notice, TweenInfo.new(0.5), { TextTransparency = 1, TextStrokeTransparency = 1 })
+					:Play()
 			end
 		end)
 	end)

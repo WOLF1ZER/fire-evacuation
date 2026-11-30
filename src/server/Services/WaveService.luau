@@ -193,16 +193,25 @@ local function cycle()
 end
 
 function WaveService.Init()
-	Players.PlayerAdded:Connect(function(player)
+	Remotes.RequestSync.OnServerEvent:Connect(function(player: Player)
 		Remotes.WaveState:FireClient(player, currentState)
 	end)
 end
 
 function WaveService.Start()
 	buildMaze()
+	-- In Studio the first character often spawns before the maze exists (on the
+	-- Baseplate's spawn, right at the maze entrance). Move everyone to the station.
+	for _, player in Players:GetPlayers() do
+		if PlayerState.GetRoot(player) then
+			HazardService.SendToStation(player)
+		end
+	end
 	task.spawn(function()
 		while true do
-			local ok, err = pcall(cycle)
+			local ok, err = pcall(function()
+				cycle()
+			end)
 			if not ok then
 				warn(`[WaveService] Cycle crashed: {err}`)
 				task.wait(3)

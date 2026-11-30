@@ -17,13 +17,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 
-type Dir = "N" | "S" | "E" | "W"
+-- Always "N" | "S" | "E" | "W". Kept as `string` because strict mode widens literal unions
+-- when iterating a list, and record types (PerDir) can be indexed with a string.
+type Dir = string
+type PerDir<T> = { N: T, S: T, E: T, W: T }
 export type CellKind = "Normal" | "Shelter" | "Elevator"
 
 export type Cell = {
 	x: number,
 	y: number,
-	open: { [Dir]: boolean },
+	open: PerDir<boolean>,
 	kind: CellKind,
 }
 
@@ -41,9 +44,10 @@ export type Maze = {
 }
 
 local DIRS: { Dir } = { "N", "S", "E", "W" }
-local OFFSET: { [Dir]: { number } } = { N = { 0, 1 }, S = { 0, -1 }, E = { 1, 0 }, W = { -1, 0 } }
-local OPPOSITE: { [Dir]: Dir } = { N = "S", S = "N", E = "W", W = "E" }
-local WORLD_DIR: { [Dir]: Vector3 } = {
+local NORTH_EAST: { Dir } = { "N", "E" } -- each edge is built once, by the cell south/west of it
+local OFFSET: PerDir<{ number }> = { N = { 0, 1 }, S = { 0, -1 }, E = { 1, 0 }, W = { -1, 0 } }
+local OPPOSITE: PerDir<Dir> = { N = "S", S = "N", E = "W", W = "E" }
+local WORLD_DIR: PerDir<Vector3> = {
 	N = Vector3.new(0, 0, 1),
 	S = Vector3.new(0, 0, -1),
 	E = Vector3.new(1, 0, 0),
@@ -156,7 +160,8 @@ local function generate(): { Cell }
 	local cells: { Cell } = {}
 	for y = 1, D do
 		for x = 1, W do
-			cells[index(x, y)] = { x = x, y = y, open = { N = false, S = false, E = false, W = false }, kind = "Normal" }
+			cells[index(x, y)] =
+				{ x = x, y = y, open = { N = false, S = false, E = false, W = false }, kind = "Normal" }
 		end
 	end
 
@@ -226,7 +231,7 @@ local function generate(): { Cell }
 
 	-- Knock out a few extra walls so there are loops (never into special rooms).
 	for _, cell in cells do
-		for _, d in { "N", "E" } :: { Dir } do
+		for _, d in NORTH_EAST do
 			local n = neighbor(cell, d)
 			if
 				n
@@ -247,7 +252,7 @@ end
 
 -- Building ------------------------------------------------------------------------------------
 
-type EdgeDoor = "Passage" | "Shelter" | nil
+type EdgeDoor = string? -- "Passage" | "Shelter" | nil (see Dir for why it is a string)
 
 local function buildEdge(parent: Instance, center: Vector3, rotated: boolean, open: boolean, door: EdgeDoor): Model?
 	local base = CFrame.new(center) * (if rotated then CFrame.Angles(0, math.rad(90), 0) else CFrame.identity)
@@ -294,7 +299,7 @@ local function buildEdge(parent: Instance, center: Vector3, rotated: boolean, op
 	return model
 end
 
-local function edgeKey(x: number, y: number, side: "N" | "E"): string
+local function edgeKey(x: number, y: number, side: Dir): string
 	return `{x},{y},{side}`
 end
 
@@ -319,7 +324,13 @@ local function buildStation(parent: Instance): CFrame
 	folder.Name = "FireStation"
 	folder.Parent = parent
 
-	part(folder, "Floor", Vector3.new(width, 1, B.Depth), CFrame.new(0, FLOOR_TOP - 0.5, -B.Depth / 2), Color3.fromRGB(165, 60, 55))
+	part(
+		folder,
+		"Floor",
+		Vector3.new(width, 1, B.Depth),
+		CFrame.new(0, FLOOR_TOP - 0.5, -B.Depth / 2),
+		Color3.fromRGB(165, 60, 55)
+	)
 	-- Fences
 	local h = WH
 	part(folder, "Fence", Vector3.new(width, h, WT), CFrame.new(0, h / 2, -B.Depth), WALL_COLOR)
@@ -332,7 +343,12 @@ local function buildStation(parent: Instance): CFrame
 	local sign = part(folder, "Sign", Vector3.new(1, 1, 1), CFrame.new(0, 12, -B.Depth + 4), WALL_COLOR)
 	sign.Transparency = 1
 	sign.CanCollide = false
-	billboard(sign, "🚒 FIRE STATION\nBring rescued pets here!", Color3.fromRGB(255, 230, 120), UDim2.fromOffset(360, 110))
+	billboard(
+		sign,
+		"🚒 FIRE STATION\nBring rescued pets here!",
+		Color3.fromRGB(255, 230, 120),
+		UDim2.fromOffset(360, 110)
+	)
 
 	-- Our own spawn; any other SpawnLocation in the place is switched off.
 	for _, d in workspace:GetDescendants() do
@@ -361,7 +377,13 @@ end
 
 local function buildFireCore(parent: Instance)
 	local zMax = D * CS
-	local core = part(parent, "FireCore", Vector3.new(W * CS, 2, 16), CFrame.new(0, FLOOR_TOP, zMax + 10), Color3.fromRGB(255, 110, 30))
+	local core = part(
+		parent,
+		"FireCore",
+		Vector3.new(W * CS, 2, 16),
+		CFrame.new(0, FLOOR_TOP, zMax + 10),
+		Color3.fromRGB(255, 110, 30)
+	)
 	core.Material = Enum.Material.Neon
 	for i = 1, W do
 		local position = cellCenter(i, D) + Vector3.new(0, 2, CS / 2 + 10)
@@ -402,7 +424,7 @@ local function build(cells: { Cell }): Maze
 		end
 	end
 	for _, cell in cells do
-		for _, d in { "N", "E" } :: { Dir } do
+		for _, d in NORTH_EAST do
 			local key = keyFor(cell, d)
 			if cell.open[d] and edgeDoors[key] == nil and cell.kind == "Normal" then
 				local o = OFFSET[d]
@@ -471,7 +493,13 @@ local function build(cells: { Cell }): Maze
 
 		-- Special rooms
 		if cell.kind == "Shelter" then
-			local anchor = part(props, "ShelterSign", Vector3.new(1, 1, 1), CFrame.new(c + Vector3.new(0, WH + 3, 0)), Color3.new())
+			local anchor = part(
+				props,
+				"ShelterSign",
+				Vector3.new(1, 1, 1),
+				CFrame.new(c + Vector3.new(0, WH + 3, 0)),
+				Color3.new()
+			)
 			anchor.Transparency = 1
 			anchor.CanCollide = false
 			anchor.CanQuery = false
@@ -480,7 +508,13 @@ local function build(cells: { Cell }): Maze
 			local opening = onlyOpening(cell) or "S"
 			local back = WORLD_DIR[OPPOSITE[opening]]
 			local pos = c + back * (CS / 2 - WT / 2 - 1.6) + Vector3.new(0, 5.6, 0)
-			local box = part(props, "Elevator", Vector3.new(9, 11, 3), CFrame.lookAt(pos, Vector3.new(c.X, pos.Y, c.Z)), Color3.fromRGB(150, 155, 165))
+			local box = part(
+				props,
+				"Elevator",
+				Vector3.new(9, 11, 3),
+				CFrame.lookAt(pos, Vector3.new(c.X, pos.Y, c.Z)),
+				Color3.fromRGB(150, 155, 165)
+			)
 			box.Material = Enum.Material.Metal
 			local gui = Instance.new("SurfaceGui")
 			gui.Face = Enum.NormalId.Front
@@ -572,7 +606,10 @@ function MazeService.IsSheltered(position: Vector3): boolean
 		return false
 	end
 	local door = shelterDoorByCell[index(cell.x, cell.y)]
-	return door ~= nil and door:GetAttribute("Open") ~= true
+	if not door then
+		return false
+	end
+	return door:GetAttribute("Open") ~= true
 end
 
 return MazeService

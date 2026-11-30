@@ -26,10 +26,7 @@ local MEMORY = 5 -- how many recent waves the director remembers
 local WaveDirector = {}
 WaveDirector.__index = WaveDirector
 
-export type Director = typeof(setmetatable(
-	{} :: { waveCount: number, history: { WaveResult } },
-	WaveDirector
-))
+export type Director = typeof(setmetatable({} :: { waveCount: number, history: { WaveResult } }, WaveDirector))
 
 function WaveDirector.new(): Director
 	return setmetatable({ waveCount = 0, history = {} }, WaveDirector)

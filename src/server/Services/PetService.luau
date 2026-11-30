@@ -104,7 +104,11 @@ local function spawnOne()
 		setCarrying(player)
 		pet:Destroy()
 		alive -= 1
-		Remotes.SafetyTip:FireClient(player, `{def.emoji} Rescued a {def.rarity} {def.name}! Bring it to the station.`, true)
+		Remotes.SafetyTip:FireClient(
+			player,
+			`{def.emoji} Rescued a {def.rarity} {def.name}! Bring it to the station.`,
+			true
+		)
 		task.delay(Config.Pets.RespawnDelaySeconds, function()
 			if generation == myGeneration then
 				spawnOne()

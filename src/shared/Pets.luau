@@ -35,7 +35,7 @@ local List: { PetDef } = {
 }
 
 local ById: { [string]: PetDef } = {}
-local ByRarity: { [Rarity]: { PetDef } } = {}
+local ByRarity: { [string]: { PetDef } } = {}
 for _, pet in List do
 	ById[pet.id] = pet
 	local bucket = ByRarity[pet.rarity]
@@ -47,7 +47,9 @@ for _, pet in List do
 end
 
 -- depth: 0 = next to the fire station, 1 = right by the fire core.
-local function rarityWeights(depth: number): { [Rarity]: number }
+type Weights = { Common: number, Uncommon: number, Rare: number, Epic: number, Legendary: number, Mythic: number }
+
+local function rarityWeights(depth: number): Weights
 	return {
 		Common = 60 * (1 - depth) + 4,
 		Uncommon = 25,
@@ -67,8 +69,8 @@ module.RarityOrder = RarityOrder
 function module.RollForDepth(depth: number): PetDef
 	local weights = rarityWeights(math.clamp(depth, 0, 1))
 	local total = 0
-	for _, w in weights do
-		total += w
+	for _, rarity in RarityOrder do
+		total += weights[rarity]
 	end
 	local roll = math.random() * total
 	for _, rarity in RarityOrder do

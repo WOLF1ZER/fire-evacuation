@@ -120,6 +120,10 @@ local function load(player: Player)
 				break
 			end
 			warn(`[DataService] Load failed for {player.Name} (attempt {attempt}): {result}`)
+			-- Studio without "Enable Studio Access to API Services": retrying won't help.
+			if string.find(tostring(result), "StudioAccessToApisNotAllowed", 1, true) then
+				break
+			end
 			task.wait(attempt)
 		end
 	end
@@ -233,6 +237,10 @@ function DataService.Init()
 	for _, player in Players:GetPlayers() do
 		task.spawn(load, player)
 	end
+	-- The client asks again once its menus are listening.
+	Remotes.RequestSync.OnServerEvent:Connect(function(player: Player)
+		sync(player, true)
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		save(player)
 		profiles[player] = nil

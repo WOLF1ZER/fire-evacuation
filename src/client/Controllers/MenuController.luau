@@ -119,7 +119,8 @@ local function drawSafety()
 		local r = row(58)
 		r.LayoutOrder = entry.lesson.order
 		local text = if has then `📘 {entry.lesson.card}` else "🔒 Locked: keep playing to discover it!"
-		local label = UI.Label(r, text, UDim2.new(1, 0, 0.55, 0), if has then UI.Gold else Color3.fromRGB(150, 150, 160))
+		local label =
+			UI.Label(r, text, UDim2.new(1, 0, 0.55, 0), if has then UI.Gold else Color3.fromRGB(150, 150, 160))
 		label.TextXAlignment = Enum.TextXAlignment.Left
 		if has then
 			local tip = UI.Label(r, entry.lesson.tip, UDim2.new(1, 0, 0.45, 0), Color3.fromRGB(210, 215, 230))

@@ -141,8 +141,13 @@ local function giveExtinguisher(player: Player)
 	local tool = Instance.new("Tool")
 	tool.Name = "Extinguisher"
 	tool.CanBeDropped = false
-	tool.ToolTip = "Click to spray. Only works on SMALL fires!"
+	local function updateTip()
+		local left = (tool:GetAttribute("Charges") :: number?) or 0
+		tool.ToolTip = `🧯 {left} sprays left. Only works on SMALL fires!`
+	end
+	tool:GetAttributeChangedSignal("Charges"):Connect(updateTip)
 	tool:SetAttribute("Charges", charges(player))
+	updateTip()
 
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
@@ -221,6 +226,7 @@ function InteractionService.Init()
 	local function onPlayer(player: Player)
 		player.CharacterAdded:Connect(function(character)
 			character:WaitForChild("Humanoid", 10)
+			player:WaitForChild("Backpack", 10)
 			giveExtinguisher(player)
 		end)
 		if player.Character then

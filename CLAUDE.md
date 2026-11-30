@@ -30,6 +30,11 @@ the element players fail at. The first 2 waves on a server are a fixed tutorial.
 ## Status
 - v0.2: full gameplay loop written, **NOT yet playtested in Studio.** There may be small
   runtime errors. First job: run it in Studio, read the Output window, fix the errors.
+- Static pass done (no Studio): `luau-lsp analyze` with Roblox definitions reports 0 errors,
+  StyLua clean, `rojo build` succeeds. Strict-mode note: literal-union string types
+  (`"N" | "S"`) widen to `string` when iterating lists, so MazeService uses record types
+  (`PerDir<T>`) and `Dir = string`. Clients fire `RequestSync` on start to get the current
+  wave state + profile (a queued remote event only reaches its first listener).
 - The map is a code-built placeholder (gray boxes). The owner will build nicer art later
   via `ServerStorage.TileKit` overrides (`Floor`, `Wall`, `WallDoorway`; see
   MazeService `kitPiece`).

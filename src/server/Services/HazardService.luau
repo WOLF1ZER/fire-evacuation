@@ -37,6 +37,8 @@ function HazardService.ApplyMovement(player: Player)
 	if not humanoid then
 		return
 	end
+	-- We set JumpHeight below; make sure the humanoid uses it (places can default to JumpPower).
+	humanoid.UseJumpPower = false
 	local state = PlayerState.Get(player)
 	if state.knocked or PlayerState.IsFrozen(player) then
 		humanoid.WalkSpeed = 0

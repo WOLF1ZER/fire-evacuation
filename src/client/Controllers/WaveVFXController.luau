@@ -61,7 +61,8 @@ local function makeBody(element: Types.Element): Part
 		emitter.Color = ColorSequence.new(Color3.fromRGB(255, 200, 80), Color3.fromRGB(255, 60, 20))
 		emitter.LightEmission = 1
 		emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 5), NumberSequenceKeypoint.new(1, 1) })
-		emitter.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+		emitter.Transparency =
+			NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
 		emitter.Lifetime = NumberRange.new(0.6, 1.2)
 		emitter.Speed = NumberRange.new(4, 9)
 		emitter.Acceleration = Vector3.new(0, 12, 0)

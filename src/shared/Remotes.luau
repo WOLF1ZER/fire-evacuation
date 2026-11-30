@@ -15,6 +15,7 @@ local NAMES = {
 	-- client -> server
 	"SetCrouch", -- (crouching: boolean)
 	"BuyUpgrade", -- (id: UpgradeId)
+	"RequestSync", -- () client is ready: resend wave state + profile
 }
 
 local folder: Folder
@@ -49,4 +50,5 @@ return {
 	ProfileChanged = get("ProfileChanged"),
 	SetCrouch = get("SetCrouch"),
 	BuyUpgrade = get("BuyUpgrade"),
+	RequestSync = get("RequestSync"),
 }
