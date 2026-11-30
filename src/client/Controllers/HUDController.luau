@@ -50,19 +50,17 @@ function HUDController.Start()
 	UI.Padding(banner, 6)
 	local bannerLabel = UI.Label(banner, "", UDim2.fromScale(1, 1))
 
-	-- Coins / income / carrying
+	-- Coins / income / carrying: one bar under the banner (the top-left belongs to Roblox chat).
 	local stats = UI.Panel(gui, "Stats")
-	stats.Position = UDim2.new(0, 12, 0.5, -150)
-	stats.Size = UDim2.new(0, 190, 0, 96)
-	UI.Padding(stats, 8)
-	local coinsLabel = UI.Label(stats, "💰 0", UDim2.new(1, 0, 0.42, 0), UI.Gold)
-	coinsLabel.TextXAlignment = Enum.TextXAlignment.Left
-	local incomeLabel = UI.Label(stats, "+0/s", UDim2.new(1, 0, 0.24, 0), Color3.fromRGB(160, 230, 160))
-	incomeLabel.Position = UDim2.fromScale(0, 0.42)
-	incomeLabel.TextXAlignment = Enum.TextXAlignment.Left
-	local carryLabel = UI.Label(stats, "🎒 0/1", UDim2.new(1, 0, 0.34, 0))
-	carryLabel.Position = UDim2.fromScale(0, 0.66)
-	carryLabel.TextXAlignment = Enum.TextXAlignment.Left
+	stats.AnchorPoint = Vector2.new(0.5, 0)
+	stats.Position = UDim2.new(0.5, 0, 0, 60)
+	stats.Size = UDim2.new(0, 320, 0, 36)
+	UI.Padding(stats, 5)
+	local coinsLabel = UI.Label(stats, "💰 0", UDim2.fromScale(0.4, 1), UI.Gold)
+	local incomeLabel = UI.Label(stats, "+0/s", UDim2.fromScale(0.3, 1), Color3.fromRGB(160, 230, 160))
+	incomeLabel.Position = UDim2.fromScale(0.4, 0)
+	local carryLabel = UI.Label(stats, "🎒 0/1", UDim2.fromScale(0.3, 1))
+	carryLabel.Position = UDim2.fromScale(0.7, 0)
 
 	local function refreshStats()
 		coinsLabel.Text = `💰 {UI.Short((player:GetAttribute("Coins") :: number?) or 0)}`
