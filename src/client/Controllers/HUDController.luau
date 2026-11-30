@@ -41,22 +41,61 @@ local function bannerText(): (string, Color3)
 	return "", UI.Dark
 end
 
--- A rounded pill with a gradient: returns the frame and its label.
-local function pill(parent: Instance, share: number, color: Color3, order: number): (Frame, TextLabel)
+local CHIP_BG = Color3.fromRGB(18, 20, 30)
+
+-- A small round icon on a dark background with a coloured ring (emoji stay readable).
+local function iconBubble(parent: Instance, icon: string, accent: Color3, px: number): Frame
+	local bubble = Instance.new("Frame")
+	bubble.Size = UDim2.fromOffset(px, px)
+	bubble.BackgroundColor3 = UI.Lighten(CHIP_BG, 0.08)
+	bubble.Parent = parent
+	UI.Round(bubble)
+	UI.Stroke(bubble, accent, 2)
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.AnchorPoint = Vector2.new(0.5, 0.5)
+	l.Position = UDim2.fromScale(0.5, 0.5)
+	l.Size = UDim2.fromScale(0.7, 0.7)
+	l.TextScaled = true
+	l.Text = icon
+	l.Parent = bubble
+	return bubble
+end
+
+-- A compact stat chip: dark capsule, round icon, crisp fixed-size value text.
+-- Only as wide as its content.
+local function chip(parent: Instance, icon: string, accent: Color3, order: number): (Frame, TextLabel)
 	local f = Instance.new("Frame")
-	f.Size = UDim2.new(share, -6, 1, 0)
-	local cap = Instance.new("UISizeConstraint")
-	cap.MaxSize = Vector2.new(share * 480, 36)
-	cap.Parent = f
-	f.BackgroundColor3 = UI.White
+	f.AutomaticSize = Enum.AutomaticSize.X
+	f.Size = UDim2.fromOffset(0, 30)
+	f.BackgroundColor3 = CHIP_BG
+	f.BackgroundTransparency = 0.2
 	f.LayoutOrder = order
 	f.Parent = parent
 	UI.Round(f)
-	UI.Gradient(f, UI.Lighten(UI.Dark, 0.12), UI.Darker)
-	UI.Stroke(f, color, 2.5, 0.1)
-	local label = UI.Label(f, "", UDim2.new(1, -14, 1, -8), color, 24)
-	label.Position = UDim2.fromOffset(7, 4)
-	return f, label
+	UI.Stroke(f, UI.White, 1.5, 0.8)
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.Padding = UDim.new(0, 6)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = f
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 3)
+	pad.PaddingRight = UDim.new(0, 12)
+	pad.Parent = f
+	iconBubble(f, icon, accent, 24).LayoutOrder = 1
+	local value = Instance.new("TextLabel")
+	value.AutomaticSize = Enum.AutomaticSize.X
+	value.Size = UDim2.new(0, 0, 1, 0)
+	value.BackgroundTransparency = 1
+	value.Font = UI.Font
+	value.TextSize = 18
+	value.TextColor3 = UI.White
+	value.TextStrokeTransparency = 0.7
+	value.LayoutOrder = 2
+	value.Parent = f
+	return f, value
 end
 
 function HUDController.Start()
@@ -113,33 +152,39 @@ function HUDController.Start()
 	bannerLabel.TextStrokeTransparency = 0.35
 	local bannerScale = UI.Scale(banner)
 
-	-- Coins / income / backpack pills ---------------------------------------------------------
+	-- Coins / income / backpack chips ----------------------------------------------------------
 	local stats = Instance.new("Frame")
 	stats.BackgroundTransparency = 1
-	stats.Size = UDim2.new(1, 0, 0, 36)
+	stats.Size = UDim2.new(1, 0, 0, 30)
 	stats.LayoutOrder = 2
 	stats.Parent = top
 	local statsLayout = Instance.new("UIListLayout")
 	statsLayout.FillDirection = Enum.FillDirection.Horizontal
 	statsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	statsLayout.Padding = UDim.new(0, 6)
+	statsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	statsLayout.Padding = UDim.new(0, 8)
 	statsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	statsLayout.Parent = stats
-	local coinsPill, coinsLabel = pill(stats, 0.36, UI.Gold, 1)
-	local _, incomeLabel = pill(stats, 0.32, Color3.fromRGB(140, 235, 150), 2)
-	local carryPill, carryLabel = pill(stats, 0.32, UI.White, 3)
+	local coinsPill, coinsLabel = chip(stats, "💰", UI.Gold, 1)
+	local _, incomeLabel = chip(stats, "⚡", Color3.fromRGB(120, 230, 140), 2)
+	local carryPill, carryLabel = chip(stats, "🎒", Color3.fromRGB(255, 120, 120), 3)
 
-	-- Which building we are in
+	-- Which building we are in (small, quiet label)
 	local themePill = Instance.new("TextLabel")
-	themePill.Size = UDim2.fromOffset(220, 22)
+	themePill.AutomaticSize = Enum.AutomaticSize.X
+	themePill.Size = UDim2.fromOffset(0, 20)
 	themePill.LayoutOrder = 4
-	themePill.BackgroundColor3 = UI.Darker
-	themePill.BackgroundTransparency = 0.35
+	themePill.BackgroundColor3 = CHIP_BG
+	themePill.BackgroundTransparency = 0.45
 	themePill.Font = UI.Font
-	themePill.TextScaled = true
-	themePill.TextColor3 = UI.Muted
+	themePill.TextSize = 14
+	themePill.TextColor3 = Color3.fromRGB(200, 205, 220)
 	themePill.Parent = top
 	UI.Round(themePill)
+	local themePad = Instance.new("UIPadding")
+	themePad.PaddingLeft = UDim.new(0, 10)
+	themePad.PaddingRight = UDim.new(0, 10)
+	themePad.Parent = themePill
 	local function refreshTheme()
 		local name = workspace:GetAttribute("ThemeName")
 		themePill.Text = if typeof(name) == "string" then name else ""
@@ -152,11 +197,11 @@ function HUDController.Start()
 	local function refreshStats()
 		local coins = (player:GetAttribute("Coins") :: number?) or 0
 		local income = (player:GetAttribute("Income") :: number?) or 0
-		coinsLabel.Text = `💰 {UI.Short(coins)}`
-		incomeLabel.Text = `⚡ +{UI.Short(income)}/s`
+		coinsLabel.Text = UI.Short(coins)
+		incomeLabel.Text = `+{UI.Short(income)}/s`
 		local carrying = (player:GetAttribute("Carrying") :: number?) or 0
 		local max = (player:GetAttribute("CarryMax") :: number?) or 1
-		carryLabel.Text = `🎒 {carrying}/{max}`
+		carryLabel.Text = `{carrying}/{max}`
 		carryLabel.TextColor3 = if carrying >= max then UI.Gold else UI.White
 		-- Pop the coin pill for real rewards (not the every-second income tick).
 		if coins - lastCoins > income + 1 then
@@ -183,59 +228,52 @@ function HUDController.Start()
 			task.wait(0.5)
 		end
 	end)
-	-- A holder keeps room on the left for the heart badge.
+	-- Compact: heart bubble + slim bar (~230 px), the number sits inside the bar.
 	local hpRow = Instance.new("Frame")
 	hpRow.BackgroundTransparency = 1
-	hpRow.Size = UDim2.new(1, 0, 0, 30)
+	hpRow.Size = UDim2.fromOffset(230, 26)
 	hpRow.LayoutOrder = 3
 	hpRow.Parent = top
+	local heart = iconBubble(hpRow, "❤️", Color3.fromRGB(255, 90, 110), 26)
+	heart.ZIndex = 4
+	local heartScale = UI.Scale(heart)
 	local hp = Instance.new("Frame")
 	hp.Name = "HPBar"
-	hp.AnchorPoint = Vector2.new(0.5, 0.5)
-	hp.Position = UDim2.new(0.5, 10, 0.5, 0)
-	hp.Size = UDim2.new(1, -40, 0, 26)
-	hp.BackgroundColor3 = UI.Darker
-	hp.BackgroundTransparency = 0.15
+	hp.AnchorPoint = Vector2.new(0, 0.5)
+	hp.Position = UDim2.new(0, 32, 0.5, 0)
+	hp.Size = UDim2.new(1, -32, 0, 18)
+	hp.BackgroundColor3 = CHIP_BG
+	hp.BackgroundTransparency = 0.2
 	hp.Parent = hpRow
-	local hpCap = Instance.new("UISizeConstraint")
-	hpCap.MaxSize = Vector2.new(380, 26)
-	hpCap.Parent = hp
 	UI.Round(hp)
-	local hpStroke = UI.Stroke(hp, UI.White, 2.5, 0.2)
-	local hpScale = UI.Scale(hp)
+	local hpStroke = UI.Stroke(hp, UI.White, 1.5, 0.7)
+	local hpScale = UI.Scale(hpRow)
 	local trail = Instance.new("Frame") -- white "damage trail" that catches up slowly
-	trail.Position = UDim2.fromOffset(3, 3)
-	trail.Size = UDim2.new(1, -6, 1, -6)
+	trail.Position = UDim2.fromOffset(2, 2)
+	trail.Size = UDim2.new(1, -4, 1, -4)
 	trail.BackgroundColor3 = Color3.fromRGB(255, 245, 235)
 	trail.BorderSizePixel = 0
 	trail.Parent = hp
 	UI.Round(trail)
 	local fill = Instance.new("Frame")
-	fill.Position = UDim2.fromOffset(3, 3)
-	fill.Size = UDim2.new(1, -6, 1, -6)
+	fill.Position = UDim2.fromOffset(2, 2)
+	fill.Size = UDim2.new(1, -4, 1, -4)
 	fill.BackgroundColor3 = UI.White
 	fill.BorderSizePixel = 0
 	fill.ZIndex = 2
 	fill.Parent = hp
 	UI.Round(fill)
 	local fillGradient = UI.Gradient(fill, UI.Lighten(UI.Good, 0.3), UI.Good)
-	local heart = Instance.new("TextLabel")
-	heart.AnchorPoint = Vector2.new(0.5, 0.5)
-	heart.Position = UDim2.new(0, 0, 0.5, 0)
-	heart.Size = UDim2.fromOffset(36, 36)
-	heart.BackgroundColor3 = Color3.fromRGB(220, 50, 70)
-	heart.Font = UI.Font
-	heart.TextScaled = true
-	heart.Text = "❤️"
-	heart.ZIndex = 4
-	heart.Parent = hp
-	UI.Round(heart)
-	UI.Stroke(heart, UI.White, 2.5)
-	local heartScale = UI.Scale(heart)
-	local hpText = UI.Label(hp, "100", UDim2.new(1, -36, 1, -6), UI.White, 18)
-	hpText.Position = UDim2.fromOffset(26, 3)
-	hpText.TextStrokeTransparency = 0.3
+	local hpText = Instance.new("TextLabel")
+	hpText.BackgroundTransparency = 1
+	hpText.Size = UDim2.fromScale(1, 1)
+	hpText.Font = UI.Font
+	hpText.TextSize = 13
+	hpText.TextColor3 = UI.White
+	hpText.TextStrokeTransparency = 0.4
+	hpText.Text = "100"
 	hpText.ZIndex = 3
+	hpText.Parent = hp
 
 	local lastHp = 100
 	local function refreshHp()
@@ -243,7 +281,7 @@ function HUDController.Start()
 		local knocked = player:GetAttribute("KnockedOut") == true
 		local value = if knocked then 0 else math.clamp(100 - exposure, 0, 100)
 		local alpha = value / 100
-		local width = UDim2.new(alpha, -6 * alpha, 1, -6)
+		local width = UDim2.new(alpha, -4 * alpha, 1, -4)
 		UI.Tween(fill, 0.15, { Size = width })
 		local color = if alpha > 0.6 then UI.Good elseif alpha > 0.3 then UI.Bad else UI.Danger
 		fillGradient.Color = ColorSequence.new(UI.Lighten(color, 0.35), color)
@@ -253,10 +291,12 @@ function HUDController.Start()
 				UI.Tween(trail, 0.5, { Size = width })
 			end)
 			hpStroke.Color = UI.Danger
-			UI.Pop(hp, 1.06)
+			hpStroke.Transparency = 0.1
+			UI.Pop(hpRow, 1.06)
 		else
 			trail.Size = width
 			hpStroke.Color = UI.White
+			hpStroke.Transparency = 0.7
 		end
 		local healing = value >= lastHp
 		lastHp = value
