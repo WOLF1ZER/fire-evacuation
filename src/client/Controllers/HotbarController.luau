@@ -71,7 +71,7 @@ function HotbarController.Start()
 	local holderScale = Instance.new("UIScale")
 	holderScale.Parent = holder
 	UI.OnResize(function()
-		local f = UI.ScreenScale()
+		local f = UI.ButtonScale()
 		holderScale.Scale = f
 		holder.Position = UDim2.new(0.5, 0, 1, -math.floor(34 * f))
 	end)

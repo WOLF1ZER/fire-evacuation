@@ -44,6 +44,14 @@ function UI.ScreenScale(): number
 	return if UI.Touch then s * 0.8 else s
 end
 
+-- Scale for the thumb-sized bottom controls (extinguisher, stamina bar). They must stay
+-- easy to see and tap, so they shrink only a little (never below 80%).
+function UI.ButtonScale(): number
+	local camera = workspace.CurrentCamera
+	local height = if camera then camera.ViewportSize.Y else 800
+	return math.clamp(height / 600, 0.8, 1)
+end
+
 -- Calls `fn` now and whenever the screen size changes.
 function UI.OnResize(fn: () -> ())
 	fn()
