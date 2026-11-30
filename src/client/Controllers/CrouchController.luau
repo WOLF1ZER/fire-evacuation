@@ -15,6 +15,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local CrouchPose = require(script.Parent.Parent.CrouchPose)
 local SlidePose = require(script.Parent.Parent.SlidePose)
+local Sounds = require(script.Parent.Parent.Sounds)
 local UI = require(script.Parent.Parent.UI)
 
 local player = Players.LocalPlayer
@@ -58,6 +59,7 @@ local function dustPuff()
 	e:Emit(14)
 	e.EmissionDirection = Enum.NormalId.Back
 	e:Emit(14)
+	Sounds.Play("Crouch")
 	task.delay(1, function()
 		a:Destroy()
 	end)
@@ -154,7 +156,7 @@ local function slide(humanoid: Humanoid)
 	local camera = workspace.CurrentCamera
 	TweenService:Create(humanoid, TweenInfo.new(0.12), { CameraOffset = SLIDE_CAMERA_DROP }):Play()
 	TweenService:Create(camera, TweenInfo.new(0.15), { FieldOfView = 80 }):Play()
-	UI.PlaySound(Config.Sounds.Slide, 0.4)
+	Sounds.Play("Slide")
 
 	local elapsed = 0
 	local conn: RBXScriptConnection

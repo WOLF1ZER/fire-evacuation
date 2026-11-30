@@ -133,16 +133,42 @@ Config.Themes = {
 	FlickerFromDepth = 0.55, -- lamps deeper than this flicker (0 = station, 1 = fire core)
 }
 
--- Audio: paste asset IDs ("rbxassetid://123") from the Creator Store. Empty = silent.
--- The UI sounds use files that ship with Roblox, so they work out of the box.
+-- Sounds ------------------------------------------------------------------------------------
+-- Every sound in the game, by event. `id` is a sound asset: "rbxasset://sounds/..." files
+-- ship inside Roblox and always work; for others paste an ID from the Creator Store
+-- (Toolbox > Audio, e.g. "rbxassetid://1234567"). An empty id = silent.
+-- `volume` 0..1, `speed` changes pitch (0.5 = deeper, 2 = higher).
+export type SoundDef = { id: string, volume: number?, speed: number? }
+local PING = "rbxasset://sounds/electronicpingshort.wav"
+local SPLASH = "rbxasset://sounds/impact_water.mp3"
+local WHOOSH = "rbxasset://sounds/Rocket whoosh 01.wav"
 Config.Sounds = {
-	Alarm = "",
-	FireWave = "",
-	SmokeWave = "",
-	UIClick = "rbxasset://sounds/clickfast.wav",
-	Reward = "rbxasset://sounds/electronicpingshort.wav",
-	Slide = "",
-}
+	-- Menus and rewards
+	Click = { id = "rbxasset://sounds/clickfast.wav", volume = 0.4 },
+	Notice = { id = PING, volume = 0.5, speed = 0.85 },
+	Purchase = { id = PING, volume = 0.6, speed = 1.35 },
+	Rescue = { id = PING, volume = 0.6, speed = 1.15 },
+	Coins = { id = "rbxasset://sounds/victory.wav", volume = 0.45 },
+	-- Player
+	Caught = { id = "rbxasset://sounds/uuhhh.mp3", volume = 0.6 },
+	Slide = { id = "rbxasset://sounds/swordslash.wav", volume = 0.5, speed = 0.7 },
+	Crouch = { id = "rbxasset://sounds/action_get_up.mp3", volume = 0.35, speed = 0.8 },
+	-- World (heard from where they happen)
+	DoorOpen = { id = "rbxasset://sounds/unsheath.wav", volume = 0.35, speed = 0.55 },
+	DoorClose = { id = "rbxasset://sounds/collide.wav", volume = 0.6, speed = 0.6 },
+	Elevator = { id = PING, volume = 0.6, speed = 0.5 },
+	Spray = { id = SPLASH, volume = 0.5, speed = 1.7 },
+	Steam = { id = SPLASH, volume = 0.6, speed = 0.7 },
+	-- Waves: looping rumble that gets louder as the wave comes closer
+	FireWave = { id = WHOOSH, volume = 0.9, speed = 0.4 },
+	SmokeWave = { id = WHOOSH, volume = 0.5, speed = 0.28 },
+	-- Fire alarm: without an id the game beeps with AlarmBeep instead
+	Alarm = { id = "" },
+	AlarmBeep = { id = PING, volume = 0.35, speed = 1.7 },
+	-- Optional loops (need a Creator Store sound): crackling fire core, truck siren
+	FireAmbience = { id = "" },
+	Siren = { id = "" },
+} :: { [string]: SoundDef }
 
 -- Optional crouch animation ("rbxassetid://..."). Empty = camera-only crouch.
 Config.CrouchAnimationId = ""

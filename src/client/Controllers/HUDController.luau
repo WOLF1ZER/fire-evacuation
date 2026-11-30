@@ -10,6 +10,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WaveTypes = require(ReplicatedStorage.Shared.WaveTypes)
+local Sounds = require(script.Parent.Parent.Sounds)
 local UI = require(script.Parent.Parent.UI)
 
 local player = Players.LocalPlayer
@@ -304,7 +305,7 @@ function HUDController.Start()
 		notice.TextStrokeTransparency = 0
 		notice.Visible = true
 		UI.Pop(notice, 0.4)
-		UI.PlaySound(Config.Sounds.Reward, 0.5)
+		Sounds.Play("Notice")
 		task.delay(3.5, function()
 			if mine == noticeToken then
 				UI.Tween(notice, 0.5, { TextTransparency = 1, TextStrokeTransparency = 1 })

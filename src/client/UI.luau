@@ -2,11 +2,9 @@
 -- UI toolkit: one place for the game's look (colors, gradients, outlines, animations),
 -- so every screen feels the same. All UI is built in code.
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
-local Config = require(ReplicatedStorage.Shared.Config)
+local Sounds = require(script.Parent.Sounds)
 
 local UI = {}
 
@@ -110,23 +108,6 @@ function UI.Pop(object: GuiObject, from: number?)
 	UI.Tween(s, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
 end
 
-local soundCache: { [string]: Sound } = {}
-function UI.PlaySound(id: string, volume: number?)
-	if id == "" then
-		return
-	end
-	local sound = soundCache[id]
-	if not sound then
-		local s = Instance.new("Sound")
-		s.SoundId = id
-		s.Volume = volume or 0.5
-		s.Parent = SoundService
-		soundCache[id] = s
-		sound = s
-	end
-	SoundService:PlayLocalSound(sound)
-end
-
 -- Hover grows the button a little, pressing squishes it, clicking plays a sound.
 function UI.Interactive(button: GuiButton)
 	local s = UI.Scale(button)
@@ -143,7 +124,7 @@ function UI.Interactive(button: GuiButton)
 		UI.Tween(s, 0.2, { Scale = 1.04 }, Enum.EasingStyle.Back)
 	end)
 	button.Activated:Connect(function()
-		UI.PlaySound(Config.Sounds.UIClick, 0.4)
+		Sounds.Play("Click")
 	end)
 end
 

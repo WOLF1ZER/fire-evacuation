@@ -55,7 +55,9 @@ the element players fail at. The first 2 waves on a server are a fixed tutorial.
   MaterialService.Use2022Materials = true.
 - Walls/floors can still be swapped for real art via `ServerStorage.TileKit` overrides
   (`Floor`, `Wall`, `WallDoorway`; see MazeService `kitPiece`).
-- Wave/alarm sound IDs are empty in `Config.Sounds` (UI sounds use built-in Roblox files).
+- Sounds: every event has a slot in `Config.Sounds` ({id, volume, speed}); played via
+  `client/Sounds.luau` (flat or 3D). Defaults use built-in `rbxasset://sounds/...` files; the alarm
+  falls back to beeps. `Alarm`, `FireAmbience`, `Siren` need Creator Store IDs.
 - `docs/GAME_DESIGN.md` and `README.md` were updated briefly; they may need polish.
 
 ## Stack / workflow
@@ -102,7 +104,8 @@ src/client   (StarterPlayerScripts.Client)
                   Config.Crouch), stacked on the animated Transform with a no-accumulate guard
   Controllers: HUD, WaveVFX (client-animated wave + shake), Alarm, Crouch (+ slide),
                Menu (Shop/Pets/Safety), Hotbar (custom extinguisher button), Effects,
-               Pets (bob + followers), Minimap, Sprint (+ stamina bar)
+               Pets (bob + followers), Minimap, Sprint (+ stamina bar), Sound (world sounds)
+  Sounds.luau     plays Config.Sounds slots (Play flat/3D, Loop)
 ```
 Rules: the server is authoritative (coins, catches, upgrades). Clients only render and send
 requests. Waves are animated client-side from `startTime/startZ/speed`, so no per-frame

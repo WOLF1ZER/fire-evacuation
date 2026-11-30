@@ -7,11 +7,11 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local SoundService = game:GetService("SoundService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Sounds = require(script.Parent.Parent.Sounds)
 local WaveTypes = require(ReplicatedStorage.Shared.WaveTypes)
 
 local player = Players.LocalPlayer
@@ -131,15 +131,12 @@ local function start(state: Types.WaveState)
 	local p = makeBody(wave.element)
 	body = p
 
-	local soundId = if isSmoke then Config.Sounds.SmokeWave else Config.Sounds.FireWave
-	if soundId ~= "" then
-		local s = Instance.new("Sound")
-		s.SoundId = soundId
-		s.Looped = true
-		s.Volume = 0.6
-		s.Parent = SoundService
-		s:Play()
-		sound = s
+	-- Rumble that gets louder as the front comes closer (volume set every frame below).
+	local soundName = if isSmoke then "SmokeWave" else "FireWave"
+	local fullVolume = Sounds.Volume(soundName)
+	sound = Sounds.Loop(soundName)
+	if sound then
+		sound.Volume = 0
 	end
 
 	-- Camera shake that grows as the wave front gets close (fire shakes harder).
@@ -170,6 +167,15 @@ local function start(state: Types.WaveState)
 		local length = math.max(bandMax - bandMin, 0.1)
 		p.Size = Vector3.new(width, height, length)
 		p.CFrame = CFrame.new(centerX, bottom + height / 2, (bandMin + bandMax) / 2)
+		local s = sound
+		if s then
+			-- Loud when you're in it or it's right in front of you, quiet far away.
+			local myZ = camera.CFrame.Position.Z
+			local distance = if myZ >= front and myZ <= front + thickness
+				then 0
+				else math.min(math.abs(myZ - front), math.abs(myZ - (front + thickness)))
+			s.Volume = fullVolume * math.clamp(1 - distance / 160, 0.08, 1)
+		end
 	end)
 end
 

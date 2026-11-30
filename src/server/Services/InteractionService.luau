@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 local PlayerState = require(script.Parent.Parent.PlayerState)
@@ -115,6 +116,7 @@ local function setupElevator(box: BasePart)
 			return
 		end
 		SafetyEventService.Record(player, "UsedElevator")
+		Remotes.Effect:FireAllClients("Elevator", box.Position)
 		HazardService.Freeze(player, Config.Player.ElevatorStuckSeconds)
 	end)
 end
@@ -322,6 +324,7 @@ local function giveExtinguisher(player: Player)
 			return
 		end
 		puff(root)
+		Remotes.Effect:FireAllClients("Spray", root.Position)
 		local result = HazardService.Extinguish(root.Position, root.CFrame.LookVector)
 		if result == "extinguished" then
 			SafetyEventService.Record(player, "ExtinguishedSmallFire")

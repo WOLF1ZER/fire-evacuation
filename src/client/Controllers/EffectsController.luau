@@ -11,13 +11,12 @@ local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
-local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Sounds = require(script.Parent.Parent.Sounds)
 local UI = require(script.Parent.Parent.UI)
 
 local SPARKLES = "rbxasset://textures/particles/sparkles_main.dds"
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
-local HEAR_DISTANCE = 60
 
 local EffectsController = {}
 
@@ -103,11 +102,6 @@ local function floatText(position: Vector3, text: string, color: Color3)
 	}):Play()
 end
 
-local function near(position: Vector3): boolean
-	local camera = workspace.CurrentCamera
-	return camera ~= nil and (camera.CFrame.Position - position).Magnitude < HEAR_DISTANCE
-end
-
 local RAINBOW = ColorSequence.new({
 	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 80)),
 	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 210, 60)),
@@ -129,9 +123,7 @@ local handlers: { [string]: (position: Vector3, color: Color3?, text: string?) -
 			light = 1,
 		})
 		floatText(position, `💖 {text or "🐾"}`, UI.Lighten(c, 0.3))
-		if near(position) then
-			UI.PlaySound(Config.Sounds.Reward, 0.5)
-		end
+		Sounds.Play("Rescue", position)
 	end,
 	Deposit = function(position, color, text)
 		burst(position + Vector3.new(0, 2, 0), {
@@ -147,9 +139,7 @@ local handlers: { [string]: (position: Vector3, color: Color3?, text: string?) -
 			rotation = true,
 		})
 		floatText(position + Vector3.new(0, 2, 0), text or "+💰", color or UI.Gold)
-		if near(position) then
-			UI.PlaySound(Config.Sounds.Reward, 0.6)
-		end
+		Sounds.Play("Coins", position)
 	end,
 	Steam = function(position)
 		burst(position + Vector3.new(0, 1, 0), {
@@ -163,6 +153,7 @@ local handlers: { [string]: (position: Vector3, color: Color3?, text: string?) -
 			acceleration = Vector3.new(0, 6, 0),
 		})
 		floatText(position, "✅ Fire out!", UI.Good)
+		Sounds.Play("Steam", position)
 	end,
 }
 
