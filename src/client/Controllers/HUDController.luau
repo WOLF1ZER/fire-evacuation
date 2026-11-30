@@ -437,7 +437,7 @@ function HUDController.Start()
 		end
 	end)
 
-	-- Caught overlay: the screen dims and an ambulance card pops in ---------------------------
+	-- Caught: an ambulance card pops in (no screen dimming) -----------------------------------
 	local dim = Instance.new("Frame")
 	dim.Size = UDim2.fromScale(1, 1)
 	dim.BackgroundColor3 = Color3.new(0, 0, 0)
@@ -465,14 +465,9 @@ function HUDController.Start()
 	player:GetAttributeChangedSignal("KnockedOut"):Connect(function()
 		if player:GetAttribute("KnockedOut") == true then
 			dim.Visible = true
-			UI.Tween(dim, 0.4, { BackgroundTransparency = 0.45 })
 			UI.Pop(caught, 0.5)
 		else
-			UI.Tween(dim, 0.5, { BackgroundTransparency = 1 }).Completed:Connect(function()
-				if player:GetAttribute("KnockedOut") ~= true then
-					dim.Visible = false
-				end
-			end)
+			dim.Visible = false
 		end
 	end)
 
