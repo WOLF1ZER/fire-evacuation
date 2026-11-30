@@ -2,7 +2,7 @@
 -- Custom loading screen. Runs from ReplicatedFirst, before everything else, so it is
 -- self-contained (shared modules may not have arrived yet).
 -- Steps: download the game -> wait for the server to build the city/maze -> spawn.
--- Then it fades out. A safety timeout makes sure it never blocks the game.
+-- Then it slides away. A safety timeout makes sure it never blocks the game.
 
 local Players = game:GetService("Players")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
@@ -34,8 +34,8 @@ gui.DisplayOrder = 100
 gui.ResetOnSpawn = false
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
--- CanvasGroup only for the final fade-out (not for clipping)
-local root = Instance.new("CanvasGroup")
+-- Plain Frame (CanvasGroup can fail to draw on some devices / the phone simulator).
+local root = Instance.new("Frame")
 root.Size = UDim2.fromScale(1, 1)
 root.BackgroundColor3 = Color3.new(1, 1, 1)
 root.Parent = gui
@@ -221,9 +221,13 @@ status.Text = "Ready! 🔥"
 local remaining = MIN_SECONDS - (os.clock() - started)
 task.wait(math.max(remaining, 0.6))
 
--- Fade out
-local fade = TweenService:Create(root, TweenInfo.new(0.6, Enum.EasingStyle.Quad), { GroupTransparency = 1 })
-fade:Play()
-fade.Completed:Wait()
+-- Slide up and away
+local slide = TweenService:Create(
+	root,
+	TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+	{ Position = UDim2.fromScale(0, -1.05) }
+)
+slide:Play()
+slide.Completed:Wait()
 anim:Disconnect()
 gui:Destroy()
