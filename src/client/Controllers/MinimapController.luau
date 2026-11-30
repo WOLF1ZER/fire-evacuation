@@ -555,8 +555,8 @@ function MinimapController.Start()
 
 	local bigPanel = UI.Panel(backdrop, "BigMap")
 	bigPanel.AnchorPoint = Vector2.new(0.5, 0.5)
-	bigPanel.Position = UDim2.fromScale(0.5, 0.52)
-	bigPanel.Size = UDim2.fromScale(0.9, 0.88)
+	-- Phones: centred with a gap top and bottom; big screens: 90% x 86%.
+	UI.ResponsiveWindow(bigPanel, Vector2.new(1600, 1000), UDim2.fromScale(0.9, 0.86))
 	bigPanel.ZIndex = 51
 
 	local title = UI.Label(bigPanel, "🗺️ MAP", UDim2.new(1, -80, 0, 34), UI.White, 32)
@@ -572,7 +572,7 @@ function MinimapController.Start()
 	local area = Instance.new("Frame")
 	area.BackgroundTransparency = 1
 	area.Position = UDim2.fromOffset(10, 50)
-	area.Size = UDim2.new(1, -230, 1, -60)
+	area.Size = UDim2.new(1, -230, 1, -66) -- 16px free at the bottom
 	area.ZIndex = 52
 	area.Parent = bigPanel
 	local bigFrame = Instance.new("Frame")
@@ -601,9 +601,13 @@ function MinimapController.Start()
 	side.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	side.AnchorPoint = Vector2.new(1, 0)
 	side.Position = UDim2.new(1, -12, 0, 54)
-	side.Size = UDim2.new(0, 200, 1, -66)
+	side.Size = UDim2.new(0, 200, 1, -72)
 	side.ZIndex = 52
 	side.Parent = bigPanel
+	local sidePad = Instance.new("UIPadding")
+	sidePad.PaddingBottom = UDim.new(0, 12) -- room after the last legend row
+	sidePad.PaddingRight = UDim.new(0, 6) -- room for the scrollbar
+	sidePad.Parent = side
 	local sideLayout = Instance.new("UIListLayout")
 	sideLayout.Padding = UDim.new(0, 6)
 	sideLayout.SortOrder = Enum.SortOrder.LayoutOrder

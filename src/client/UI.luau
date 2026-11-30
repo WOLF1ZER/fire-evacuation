@@ -54,7 +54,8 @@ end
 
 -- Sizes and places a popup window: large and centred (with top/bottom margins) on phones /
 -- small windows, a centred window (capped at maxSize) on bigger screens.
-function UI.ResponsiveWindow(window: GuiObject, maxSize: Vector2)
+-- `largeSize` overrides the big-screen size (e.g. the full-screen map).
+function UI.ResponsiveWindow(window: GuiObject, maxSize: Vector2, largeSize: UDim2?)
 	local limit = Instance.new("UISizeConstraint")
 	limit.MaxSize = maxSize
 	limit.Parent = window
@@ -68,8 +69,8 @@ function UI.ResponsiveWindow(window: GuiObject, maxSize: Vector2)
 			window.Size = UDim2.fromScale(0.92, 0.84)
 			window.Position = UDim2.fromScale(0.5, 0.5)
 		else
-			window.Size = UDim2.fromScale(0.55, 0.72)
-			window.Position = UDim2.fromScale(0.5, 0.53)
+			window.Size = largeSize or UDim2.fromScale(0.55, 0.72)
+			window.Position = if largeSize then UDim2.fromScale(0.5, 0.5) else UDim2.fromScale(0.5, 0.53)
 		end
 	end)
 end
