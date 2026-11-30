@@ -201,31 +201,82 @@ function HUDController.Start()
 	local _, incomeLabel = chip(stats, "⚡", Color3.fromRGB(120, 230, 140), 2)
 	local carryPill, carryLabel = chip(stats, "🎒", Color3.fromRGB(255, 120, 120), 3)
 
-	-- Which building we are in (small, quiet label)
-	local themePill = Instance.new("TextLabel")
-	themePill.AutomaticSize = Enum.AutomaticSize.X
-	themePill.Size = UDim2.fromOffset(0, 20)
-	themePill.LayoutOrder = 3
-	themePill.BackgroundColor3 = CHIP_BG
-	themePill.BackgroundTransparency = 0.45
-	themePill.Font = UI.Font
-	themePill.TextSize = 14
-	themePill.TextColor3 = Color3.fromRGB(200, 205, 220)
-	themePill.Parent = right
-	UI.Round(themePill)
-	local themePad = Instance.new("UIPadding")
-	themePad.PaddingLeft = UDim.new(0, 10)
-	themePad.PaddingRight = UDim.new(0, 10)
-	themePad.Parent = themePill
+	-- Building card: icon + building name, and a progress bar of rescued pets.
+	local buildingCard = Instance.new("Frame")
+	buildingCard.Size = UDim2.fromOffset(230, 52)
+	buildingCard.LayoutOrder = 3
+	buildingCard.BackgroundColor3 = CHIP_BG
+	buildingCard.BackgroundTransparency = 0.2
+	buildingCard.Visible = false
+	buildingCard.Parent = right
+	UI.Corner(buildingCard, 14)
+	UI.Stroke(buildingCard, UI.White, 1.5, 0.8)
+	local buildingIcon = iconBubble(buildingCard, "🏢", Color3.fromRGB(120, 170, 255), 30)
+	buildingIcon.Position = UDim2.fromOffset(6, 5)
+	local buildingIconLabel = buildingIcon:FindFirstChildOfClass("TextLabel") :: TextLabel
+	local buildingName = Instance.new("TextLabel")
+	buildingName.BackgroundTransparency = 1
+	buildingName.Position = UDim2.fromOffset(42, 4)
+	buildingName.Size = UDim2.new(1, -48, 0, 22)
+	buildingName.Font = UI.Font
+	buildingName.TextSize = 17
+	buildingName.TextColor3 = UI.White
+	buildingName.TextStrokeTransparency = 0.7
+	buildingName.TextXAlignment = Enum.TextXAlignment.Left
+	buildingName.TextTruncate = Enum.TextTruncate.AtEnd
+	buildingName.Parent = buildingCard
+	-- Rescue progress: full-size rounded fill revealed with UI.MaskFill (stays inside the bar)
+	local progress = Instance.new("Frame")
+	progress.Position = UDim2.fromOffset(42, 28)
+	progress.Size = UDim2.new(1, -50, 0, 16)
+	progress.BackgroundColor3 = Color3.fromRGB(40, 44, 60)
+	progress.Parent = buildingCard
+	UI.Round(progress)
+	local progressFill = Instance.new("Frame")
+	progressFill.Size = UDim2.fromScale(1, 1)
+	progressFill.BackgroundColor3 = UI.White
+	progressFill.BorderSizePixel = 0
+	progressFill.Parent = progress
+	UI.Round(progressFill)
+	local progressGradient = UI.Gradient(progressFill, Color3.fromRGB(120, 230, 150), Color3.fromRGB(40, 170, 90))
+	local progressText = Instance.new("TextLabel")
+	progressText.BackgroundTransparency = 1
+	progressText.Size = UDim2.fromScale(1, 1)
+	progressText.Font = UI.Font
+	progressText.TextSize = 12
+	progressText.TextColor3 = UI.White
+	progressText.TextStrokeTransparency = 0.3
+	progressText.ZIndex = 3
+	progressText.Parent = progress
+
+	local lastLeft: number? = nil
 	local function refreshTheme()
 		local name = workspace:GetAttribute("ThemeName")
+		if typeof(name) ~= "string" then
+			buildingCard.Visible = false
+			return
+		end
+		buildingCard.Visible = true
+		-- ThemeName is "<emoji> <name>": split it into the icon and the name.
+		local icon, title = string.match(name, "^(%S+)%s+(.+)$")
+		buildingIconLabel.Text = icon or "🏢"
+		buildingName.Text = title or name
 		local left = workspace:GetAttribute("PetsLeft")
 		local total = workspace:GetAttribute("PetsTotal")
-		local pets = if typeof(left) == "number" and typeof(total) == "number"
-			then `  •  🐾 {left}/{total} left`
-			else ""
-		themePill.Text = if typeof(name) == "string" then name .. pets else ""
-		themePill.Visible = themePill.Text ~= ""
+		if typeof(left) == "number" and typeof(total) == "number" and total > 0 then
+			local rescued = total - left
+			progress.Visible = true
+			local color = if left == 0 then UI.Gold else Color3.fromRGB(60, 190, 110)
+			progressGradient.Color = ColorSequence.new(UI.Lighten(color, 0.35), color)
+			UI.MaskFill(progressGradient, rescued / total)
+			progressText.Text = if left == 0 then "All rescued! 🎉" else `🐾 {rescued} / {total} rescued`
+			if lastLeft and left < lastLeft then
+				UI.Pop(buildingCard, 1.05)
+			end
+			lastLeft = left
+		else
+			progress.Visible = false
+		end
 	end
 	for _, attr in { "ThemeName", "PetsLeft", "PetsTotal" } do
 		workspace:GetAttributeChangedSignal(attr):Connect(refreshTheme)
