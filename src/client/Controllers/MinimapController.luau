@@ -545,11 +545,10 @@ function MinimapController.Start()
 	title.Position = UDim2.fromOffset(14, 8)
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.ZIndex = 52
-	local close = UI.Button(bigPanel, "✕", UI.Danger, UDim2.fromOffset(40, 40))
+	local close = UI.CloseButton(bigPanel, 40)
 	close.AnchorPoint = Vector2.new(1, 0)
 	close.Position = UDim2.new(1, -10, 0, 6)
 	close.ZIndex = 53
-	UI.Round(close)
 
 	-- Map area keeps the world's proportions, centred in the panel
 	local area = Instance.new("Frame")

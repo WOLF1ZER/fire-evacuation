@@ -215,6 +215,43 @@ function UI.SetButtonColor(b: GuiObject, color: Color3)
 	s.Color = darken(color, 0.45)
 end
 
+-- A cross drawn with two white bars (works with every font, unlike the "✕" character).
+-- `size` is the cross size relative to the parent (0..1).
+function UI.Cross(parent: GuiObject, size: number?): Frame
+	local holder = Instance.new("Frame")
+	holder.Name = "Cross"
+	holder.BackgroundTransparency = 1
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.Position = UDim2.fromScale(0.5, 0.5)
+	holder.Size = UDim2.fromScale(size or 0.5, size or 0.5)
+	holder.ZIndex = parent.ZIndex + 1
+	holder.Parent = parent
+	local aspect = Instance.new("UIAspectRatioConstraint")
+	aspect.Parent = holder
+	for _, angle in { 45, -45 } do
+		local bar = Instance.new("Frame")
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		bar.Position = UDim2.fromScale(0.5, 0.5)
+		bar.Size = UDim2.new(1.2, 0, 0.2, 0)
+		bar.Rotation = angle
+		bar.BackgroundColor3 = UI.White
+		bar.BorderSizePixel = 0
+		bar.ZIndex = holder.ZIndex
+		bar.Parent = holder
+		UI.Round(bar)
+		UI.Stroke(bar, Color3.fromRGB(110, 20, 20), 1.5, 0.3)
+	end
+	return holder
+end
+
+-- Round red close button with a drawn cross.
+function UI.CloseButton(parent: Instance, pixels: number): TextButton
+	local b = UI.Button(parent, "", UI.Danger, UDim2.fromOffset(pixels, pixels))
+	UI.Round(b)
+	UI.Cross(b, 0.5)
+	return b
+end
+
 -- A thin progress bar; returns the fill frame (set its Size.X.Scale).
 function UI.Bar(parent: Instance, size: UDim2, color: Color3): (Frame, Frame)
 	local back = Instance.new("Frame")

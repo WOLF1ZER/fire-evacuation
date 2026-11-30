@@ -41,6 +41,8 @@ local list: ScrollingFrame
 local tabButtons: { [string]: TextButton } = {}
 local spinning: { Model } = {} -- pet models turning slowly in the Pet Index
 local badges: { [string]: TextLabel } = {}
+type SideButton = { button: TextButton, icon: TextLabel, label: TextLabel, cross: Frame }
+local sideButtons: { [string]: SideButton } = {}
 
 local function countTrue(t: { [string]: any }): number
 	local n = 0
@@ -338,9 +340,23 @@ local function redraw()
 	refreshBadges()
 end
 
+local function refreshSideButtons()
+	for _, info in TABS do
+		local parts = sideButtons[info.id]
+		if parts then
+			local isOpen = openTab == info.id
+			parts.icon.Visible = not isOpen
+			parts.cross.Visible = isOpen
+			parts.label.Text = if isOpen then "Close" else info.label
+			UI.SetButtonColor(parts.button, if isOpen then UI.Danger else info.color)
+		end
+	end
+end
+
 local function setTab(tab: Tab?)
 	local wasOpen = openTab ~= nil
 	openTab = tab
+	refreshSideButtons()
 	if tab then
 		panel.Visible = true
 		if not wasOpen then
@@ -395,6 +411,11 @@ function MenuController.Start()
 		local label = UI.Label(b, info.label, UDim2.new(1, 0, 0.36, 0), UI.White, 16)
 		label.Position = UDim2.fromScale(0, 0.62)
 		label.TextStrokeTransparency = 0.4
+		-- While this menu is open the button shows a cross and closes it.
+		local cross = UI.Cross(b, 0.42)
+		cross.Position = UDim2.fromScale(0.5, 0.32)
+		cross.Visible = false
+		sideButtons[info.id] = { button = b, icon = icon, label = label, cross = cross }
 		badges[info.id] = UI.Badge(b)
 		b.Activated:Connect(function()
 			setTab(if openTab == info.id then nil else info.id)
@@ -427,10 +448,9 @@ function MenuController.Start()
 	subtitle.TextXAlignment = Enum.TextXAlignment.Left
 	subtitle.Font = UI.BodyFont
 
-	local close = UI.Button(header, "✕", UI.Danger, UDim2.fromOffset(46, 46))
+	local close = UI.CloseButton(header, 46)
 	close.AnchorPoint = Vector2.new(1, 0.5)
 	close.Position = UDim2.new(1, -12, 0.5, 0)
-	UI.Round(close)
 	close.Activated:Connect(function()
 		setTab(nil)
 	end)
