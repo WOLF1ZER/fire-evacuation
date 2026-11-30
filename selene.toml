@@ -1,0 +1,6 @@
+std = "roblox"
+exclude = ["Packages/*"]
+
+[lints]
+# Roblox code often shadows names like `player` inside callbacks.
+shadowing = "allow"
