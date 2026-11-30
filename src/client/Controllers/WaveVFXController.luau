@@ -15,7 +15,7 @@ local Sounds = require(script.Parent.Parent.Sounds)
 local WaveTypes = require(ReplicatedStorage.Shared.WaveTypes)
 
 local player = Players.LocalPlayer
-local WAVE_HEIGHT = 18
+local WAVE_HEIGHT = Config.Maze.WallHeight -- fills the corridor up to the ceiling
 
 local WaveVFXController = {}
 

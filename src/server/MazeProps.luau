@@ -382,8 +382,8 @@ end
 -- Wall light at about head height + 5. Deep lamps are tagged to flicker on clients.
 function MazeProps.Lamp(parent: Instance, cf: CFrame, color: Color3, flicker: boolean)
 	local m = model(parent, "Lamp")
-	box(m, Vector3.new(1.8, 0.3, 0.8), cf * CFrame.new(0, 9.2, -0.4), Color3.fromRGB(60, 60, 65), Enum.Material.Metal)
-	local bulb = box(m, Vector3.new(1.4, 0.6, 0.5), cf * CFrame.new(0, 9.65, -0.45), color, Enum.Material.Neon)
+	box(m, Vector3.new(1.8, 0.3, 0.8), cf * CFrame.new(0, 12, -0.4), Color3.fromRGB(60, 60, 65), Enum.Material.Metal)
+	local bulb = box(m, Vector3.new(1.4, 0.6, 0.5), cf * CFrame.new(0, 12.45, -0.45), color, Enum.Material.Neon)
 	bulb.CanCollide = false
 	local light = Instance.new("PointLight")
 	light.Color = color

@@ -6,6 +6,7 @@
 --   * smoke columns rising from the roof (more toward the fire core)
 --   * a skyline of city blocks around everything, outside the play area
 
+local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 local Themes = require(game:GetService("ReplicatedStorage").Shared.Themes)
 
 local City = {}
@@ -109,7 +110,7 @@ local function facade(parent: Instance, theme: Themes.Theme, o: Options)
 		Enum.Material.Concrete
 	)
 	local faceZ = -o.wallThickness / 2 - 0.15
-	for row, wy in { 20, 29, 38 } do
+	for row, wy in { 24, 32, 40 } do
 		for x = -o.mazeHalf + 10, o.mazeHalf - 10, 14 do
 			if not (row == 1 and math.abs(x) < 24) then -- leave room for the big sign
 				-- Windows put their sill and smoke on local -Z, which already faces the street here.
@@ -122,7 +123,7 @@ local function facade(parent: Instance, theme: Themes.Theme, o: Options)
 	local board = part(
 		parent,
 		Vector3.new(40, 7, 0.6),
-		CFrame.new(0, 20, faceZ - 0.3),
+		CFrame.new(0, 23.5, faceZ - 0.3),
 		Color3.fromRGB(30, 32, 45),
 		Enum.Material.Metal
 	)
@@ -143,7 +144,13 @@ local function facade(parent: Instance, theme: Themes.Theme, o: Options)
 	label.Parent = gui
 	gui.Parent = board
 	-- Awning over the entrance
-	part(parent, Vector3.new(16, 0.6, 5), CFrame.new(0, 12.5, -2.6), theme.trimColor, Enum.Material.Fabric).CanCollide =
+	part(
+		parent,
+		Vector3.new(16, 0.6, 5),
+		CFrame.new(0, Config.Maze.DoorHeight + 2.5, -2.6),
+		theme.trimColor,
+		Enum.Material.Fabric
+	).CanCollide =
 		false
 
 	-- Sides (only the upper part: the maze's own outer walls are below)
@@ -158,7 +165,7 @@ local function facade(parent: Instance, theme: Themes.Theme, o: Options)
 			Enum.Material.Concrete
 		)
 		local faceX = x + side * (o.wallThickness / 2 + 0.15)
-		for _, wy in { 24, 36 } do
+		for _, wy in { 27, 39 } do
 			for z = 14, o.zMax - 10, 18 do
 				local fire = 0.1 + 0.7 * (z / o.zMax) ^ 2 -- burning windows near the fire core
 				window(parent, CFrame.new(faceX, wy, z) * CFrame.Angles(0, math.rad(side * -90), 0), fire, smokeBudget)

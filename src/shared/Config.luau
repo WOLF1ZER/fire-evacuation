@@ -10,10 +10,10 @@ Config.Maze = {
 	Width = 9, -- cells across (odd numbers look best, entrance is in the middle)
 	Depth = 12, -- cells from the fire station to the fire core
 	CellSize = 24, -- studs
-	WallHeight = 14,
+	WallHeight = 18, -- tall enough for the camera to move freely under the roof
 	WallThickness = 2,
 	DoorwayWidth = 10, -- gap in a wall between two connected cells
-	DoorHeight = 10,
+	DoorHeight = 11,
 	-- Chance to knock out extra walls after carving, so it isn't a perfect maze (fewer dead ends).
 	LoopChance = 0.12,
 	-- How many dead ends become shelter rooms (with a fire door) and elevator traps.
