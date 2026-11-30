@@ -44,7 +44,8 @@ the element players fail at. The first 2 waves on a server are a fixed tutorial.
   animations), custom extinguisher hotbar, slide (C while running), carried pets above the
   head, and effects (rescue sparkles, deposit confetti, steam, camera shake, embers).
   Playtested once by the owner: runs.
-- v0.4: minimap (M), 3D pet models per species (`PetModels.luau`, used by server, followers
+- v0.4: round minimap top-left (player-centred, M = zoom, wave band + off-map arrow + status
+  pill; Roblox chat moved to bottom-right, menu buttons in a row under the map), 3D pet models per species (`PetModels.luau`, used by server, followers
   and the Pet Index viewports), pets bob/look around and follow their carrier, sprint with
   stamina bar (Shift, server-owned "Stamina"/"Sprinting" attributes; Shift Lock is off),
   slide pose visible to everyone (root Motor6D override, `SlidePose.luau`). NOT playtested.

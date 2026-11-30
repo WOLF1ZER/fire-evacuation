@@ -365,20 +365,34 @@ function MenuController.Start()
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	-- Side buttons: big emoji over a label
+	-- A row of three buttons right under the round minimap (top-left column).
 	local side = Instance.new("Frame")
 	side.BackgroundTransparency = 1
-	side.AnchorPoint = Vector2.new(0, 0.5)
-	side.Position = UDim2.new(0, 12, 0.55, 0)
-	side.Size = UDim2.fromOffset(96, 3 * 92)
+	side.Size = UDim2.fromOffset(200, 70)
 	side.Parent = gui
 	local sideLayout = Instance.new("UIListLayout")
-	sideLayout.Padding = UDim.new(0, 10)
+	sideLayout.FillDirection = Enum.FillDirection.Horizontal
+	sideLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	sideLayout.Padding = UDim.new(0, 6)
 	sideLayout.Parent = side
+	local sideScale = Instance.new("UIScale")
+	sideScale.Parent = side
+	-- Same scaling as the minimap (MinimapController): 58px from the top, map + pill = 248px.
+	local function placeSide()
+		local camera = workspace.CurrentCamera
+		local s = math.clamp((if camera then camera.ViewportSize.Y else 800) / 820, 0.6, 1)
+		sideScale.Scale = s
+		side.Position = UDim2.fromOffset(14, 58 + 248 * s)
+	end
+	if workspace.CurrentCamera then
+		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(placeSide)
+	end
+	placeSide()
 	for _, info in TABS do
-		local b = UI.Button(side, "", info.color, UDim2.fromOffset(96, 82))
-		local icon = UI.Label(b, info.icon, UDim2.new(1, 0, 0.62, 0), UI.White, 44)
+		local b = UI.Button(side, "", info.color, UDim2.fromOffset(62, 66))
+		local icon = UI.Label(b, info.icon, UDim2.new(1, 0, 0.62, 0), UI.White, 34)
 		icon.TextStrokeTransparency = 1
-		local label = UI.Label(b, info.label, UDim2.new(1, 0, 0.36, 0), UI.White, 22)
+		local label = UI.Label(b, info.label, UDim2.new(1, 0, 0.36, 0), UI.White, 16)
 		label.Position = UDim2.fromScale(0, 0.62)
 		label.TextStrokeTransparency = 0.4
 		badges[info.id] = UI.Badge(b)
