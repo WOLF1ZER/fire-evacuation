@@ -556,7 +556,7 @@ function MinimapController.Start()
 	backdrop.Text = ""
 	backdrop.Size = UDim2.fromScale(1, 1)
 	backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
-	backdrop.BackgroundTransparency = 0.35
+	backdrop.BackgroundTransparency = 1 -- no dark layer; still catches clicks outside the map
 	backdrop.Visible = false
 	backdrop.ZIndex = 50
 	backdrop.Parent = gui
