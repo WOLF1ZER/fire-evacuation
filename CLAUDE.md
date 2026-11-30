@@ -107,11 +107,14 @@ src/server   (ServerScriptService.Server)
 src/client   (StarterPlayerScripts.Client)
   UI.luau toolkit (gradients, strokes, Pop/Interactive animations, sounds)
   SlidePose.luau  procedural slide pose (root joint Transform in Stepped)
+  Joints.luau     finds pose joints on any avatar: Motor6D AND AnimationConstraint (Roblox's
+                  AvatarJointUpgrade replaces Motor6D), matched by the body part they move
   CrouchPose.luau procedural crouch pose for every crouching player (root/waist/hips/knees,
                   Config.Crouch), stacked on the animated Transform with a no-accumulate guard
   Controllers: HUD, WaveVFX (client-animated wave + shake), Alarm, Crouch (+ slide),
                Menu (Shop/Pets/Safety), Hotbar (custom extinguisher button), Effects,
-               Pets (bob + followers), Minimap, Sprint (+ stamina bar), Sound (world sounds)
+               Pets (bob + followers), Minimap, Sprint (+ stamina bar), Sound (world sounds),
+               Leaderboard, TouchButtons (phone Crouch/Sprint above the jump button)
   Sounds.luau     plays Config.Sounds slots (Play flat/3D, Loop)
 ```
 Rules: the server is authoritative (coins, catches, upgrades). Clients only render and send

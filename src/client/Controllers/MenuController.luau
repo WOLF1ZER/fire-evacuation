@@ -378,6 +378,7 @@ function MenuController.Start()
 	gui.Name = "Menus"
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.DisplayOrder = 10 -- above the HUD, hotbar and sprint bar
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	-- Side buttons: big emoji over a label

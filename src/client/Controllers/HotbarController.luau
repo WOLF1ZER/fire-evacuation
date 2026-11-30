@@ -60,15 +60,29 @@ function HotbarController.Start()
 	gui.ResetOnSpawn = false
 	gui.Parent = player:WaitForChild("PlayerGui")
 
+	-- Holder scales with the screen (smaller on phones); the button keeps its own UIScale
+	-- for the hover/press animation.
+	local holder = Instance.new("Frame")
+	holder.Name = "ExtinguisherHolder"
+	holder.BackgroundTransparency = 1
+	holder.AnchorPoint = Vector2.new(0.5, 1)
+	holder.Size = UDim2.fromOffset(80, 80)
+	holder.Parent = gui
+	local holderScale = Instance.new("UIScale")
+	holderScale.Parent = holder
+	UI.OnResize(function()
+		local f = UI.ScreenScale()
+		holderScale.Scale = f
+		holder.Position = UDim2.new(0.5, 0, 1, -math.floor(34 * f))
+	end)
+
 	local button = Instance.new("TextButton")
 	button.Name = "ExtinguisherSlot"
-	button.AnchorPoint = Vector2.new(0.5, 1)
-	button.Position = UDim2.new(0.5, 0, 1, -40)
-	button.Size = UDim2.fromOffset(80, 80)
+	button.Size = UDim2.fromScale(1, 1)
 	button.BackgroundColor3 = UI.White
 	button.AutoButtonColor = false
 	button.Text = ""
-	button.Parent = gui
+	button.Parent = holder
 	UI.Round(button)
 	local gradient = UI.Gradient(button, Color3.fromRGB(255, 110, 90), Color3.fromRGB(170, 20, 25))
 	local stroke = UI.Stroke(button, UI.White, 3)
@@ -125,7 +139,7 @@ function HotbarController.Start()
 	local watched: Tool? = nil
 	local function refresh()
 		local tool, equipped = findTool()
-		button.Visible = tool ~= nil
+		holder.Visible = tool ~= nil
 		if not tool then
 			return
 		end

@@ -465,7 +465,7 @@ function MinimapController.Start()
 	gui.Name = "Minimap"
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.DisplayOrder = 5
+	gui.DisplayOrder = 8 -- the big map covers the HUD
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	-- Minimap -----------------------------------------------------------------------------------

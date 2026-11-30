@@ -238,7 +238,7 @@ function LeaderboardController.Start()
 	gui.Name = "Leaderboard"
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.DisplayOrder = 6
+	gui.DisplayOrder = 10 -- above the HUD, hotbar and sprint bar
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	panel = UI.Panel(gui, "LeaderboardPanel")

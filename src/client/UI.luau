@@ -3,6 +3,7 @@
 -- so every screen feels the same. All UI is built in code.
 
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Sounds = require(script.Parent.Sounds)
 
@@ -31,6 +32,26 @@ end
 
 UI.Lighten = lighten
 UI.Darken = darken
+
+-- Phones/tablets without a keyboard.
+UI.Touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+-- How much to shrink HUD pieces on small screens (1 = full size). Phones get a bit extra.
+function UI.ScreenScale(): number
+	local camera = workspace.CurrentCamera
+	local height = if camera then camera.ViewportSize.Y else 800
+	local s = math.clamp(height / 820, 0.55, 1)
+	return if UI.Touch then s * 0.8 else s
+end
+
+-- Calls `fn` now and whenever the screen size changes.
+function UI.OnResize(fn: () -> ())
+	fn()
+	local camera = workspace.CurrentCamera
+	if camera then
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(fn)
+	end
+end
 
 function UI.Corner(parent: Instance, radius: number?): UICorner
 	local c = Instance.new("UICorner")

@@ -9,7 +9,6 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -32,25 +31,23 @@ local function send(value: boolean)
 	Remotes.SetSprint:FireServer(value)
 end
 
+-- Phone sprint button: tap to start, tap again to stop.
+function SprintController.Toggle()
+	send(not wantSprint)
+end
+
 function SprintController.Start()
 	-- Phones get a toggle button; keyboard/gamepad hold the key.
-	local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-	ContextActionService:BindAction(ACTION, function(_, inputState, input)
-		if input.UserInputType == Enum.UserInputType.Touch then
-			if inputState == Enum.UserInputState.Begin then
-				send(not wantSprint)
-			end
-		elseif inputState == Enum.UserInputState.Begin then
+	-- Keyboard/gamepad: hold. Phones: TouchButtonsController calls Toggle().
+	local touch = UI.Touch
+	ContextActionService:BindAction(ACTION, function(_, inputState)
+		if inputState == Enum.UserInputState.Begin then
 			send(true)
 		elseif inputState == Enum.UserInputState.End or inputState == Enum.UserInputState.Cancel then
 			send(false)
 		end
 		return Enum.ContextActionResult.Pass
-	end, touch, Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3)
-	if touch then
-		ContextActionService:SetTitle(ACTION, "Sprint")
-		ContextActionService:SetPosition(ACTION, UDim2.new(1, -250, 1, -150))
-	end
+	end, false, Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3)
 
 	-- Holding Shift when stamina comes back: ask again so sprint resumes by itself.
 	player:GetAttributeChangedSignal("Stamina"):Connect(function()
@@ -71,13 +68,25 @@ function SprintController.Start()
 	gui.ResetOnSpawn = false
 	gui.Parent = player:WaitForChild("PlayerGui")
 
+	-- Holder scales with the screen and sits just right of the extinguisher button
+	-- (HotbarController: 80px button, 34px from the bottom, same scale).
+	local holder = Instance.new("Frame")
+	holder.BackgroundTransparency = 1
+	holder.AnchorPoint = Vector2.new(0, 1)
+	holder.Size = UDim2.fromOffset(22, 80)
+	holder.Parent = gui
+	local holderScale = Instance.new("UIScale")
+	holderScale.Parent = holder
+	UI.OnResize(function()
+		local f = UI.ScreenScale()
+		holderScale.Scale = f
+		holder.Position = UDim2.new(0.5, math.floor((40 + 12) * f), 1, -math.floor(34 * f))
+	end)
 	local frame = Instance.new("Frame")
-	frame.AnchorPoint = Vector2.new(0, 1)
-	frame.Position = UDim2.new(0.5, 54, 1, -40)
-	frame.Size = UDim2.fromOffset(22, 80)
+	frame.Size = UDim2.fromScale(1, 1)
 	frame.BackgroundColor3 = UI.Darker
 	frame.BackgroundTransparency = 0.15
-	frame.Parent = gui
+	frame.Parent = holder
 	UI.Round(frame)
 	local stroke = UI.Stroke(frame, UI.White, 2, 0.3)
 	-- Full-size rounded fill, inset inside the border; UI.MaskFill hides the empty part

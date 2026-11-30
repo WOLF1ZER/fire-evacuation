@@ -200,21 +200,28 @@ local function onCharacter(character: Model)
 	apply()
 end
 
+-- Crouch key / phone button: slide when running, otherwise toggle crouch.
+function CrouchController.Press()
+	if sliding then
+		return
+	end
+	local humanoid = getHumanoid()
+	if humanoid and canSlide(humanoid) then
+		slide(humanoid)
+	else
+		setCrouch(not crouching)
+	end
+end
+
 function CrouchController.Start()
 	CrouchPose.Start()
+	-- Keyboard/gamepad only; phones use TouchButtonsController's round buttons.
 	ContextActionService:BindAction(ACTION, function(_, inputState)
-		if inputState == Enum.UserInputState.Begin and not sliding then
-			local humanoid = getHumanoid()
-			if humanoid and canSlide(humanoid) then
-				slide(humanoid)
-			else
-				setCrouch(not crouching)
-			end
+		if inputState == Enum.UserInputState.Begin then
+			CrouchController.Press()
 		end
 		return Enum.ContextActionResult.Sink
-	end, true, Enum.KeyCode.C, Enum.KeyCode.LeftControl, Enum.KeyCode.ButtonB)
-	ContextActionService:SetTitle(ACTION, "Crouch")
-	ContextActionService:SetPosition(ACTION, UDim2.new(1, -170, 1, -150))
+	end, false, Enum.KeyCode.C, Enum.KeyCode.LeftControl, Enum.KeyCode.ButtonB)
 
 	-- Show other players' slides too (the server stamps "SlideAt" when someone slides).
 	local function watchSlides(other: Player)
