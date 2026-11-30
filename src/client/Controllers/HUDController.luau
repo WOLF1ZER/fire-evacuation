@@ -15,6 +15,9 @@ local UI = require(script.Parent.Parent.UI)
 
 local player = Players.LocalPlayer
 
+-- Must match MinimapController (map in the top-left corner).
+local MAP_LEFT, MAP_SIZE = 12, 190
+
 local HUDController = {}
 
 local state: Types.WaveState = { phase = "Calm", waveNumber = 0 }
@@ -39,17 +42,20 @@ local function bannerText(): (string, Color3)
 end
 
 -- A rounded pill with a gradient: returns the frame and its label.
-local function pill(parent: Instance, width: number, color: Color3, order: number): (Frame, TextLabel)
+local function pill(parent: Instance, share: number, color: Color3, order: number): (Frame, TextLabel)
 	local f = Instance.new("Frame")
-	f.Size = UDim2.fromOffset(width, 38)
+	f.Size = UDim2.new(share, -6, 1, 0)
+	local cap = Instance.new("UISizeConstraint")
+	cap.MaxSize = Vector2.new(share * 480, 36)
+	cap.Parent = f
 	f.BackgroundColor3 = UI.White
 	f.LayoutOrder = order
 	f.Parent = parent
 	UI.Round(f)
 	UI.Gradient(f, UI.Lighten(UI.Dark, 0.12), UI.Darker)
 	UI.Stroke(f, color, 2.5, 0.1)
-	local label = UI.Label(f, "", UDim2.new(1, -16, 1, -8), color, 26)
-	label.Position = UDim2.fromOffset(8, 4)
+	local label = UI.Label(f, "", UDim2.new(1, -14, 1, -8), color, 24)
+	label.Position = UDim2.fromOffset(7, 4)
 	return f, label
 end
 
@@ -61,19 +67,46 @@ function HUDController.Start()
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = player:WaitForChild("PlayerGui")
 
+	-- Top column: sits to the RIGHT of the minimap (top-left) and fills the space up to
+	-- the screen edge, so nothing overlaps on small screens. Stacked: banner, stats,
+	-- HP, building name, tips. Scales down with the screen like the minimap does.
+	local top = Instance.new("Frame")
+	top.Name = "TopColumn"
+	top.BackgroundTransparency = 1
+	top.Parent = gui
+	local topLayout = Instance.new("UIListLayout")
+	topLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	topLayout.Padding = UDim.new(0, 8)
+	topLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	topLayout.Parent = top
+	local topScale = Instance.new("UIScale")
+	topScale.Parent = top
+	local function placeTop()
+		local camera = workspace.CurrentCamera
+		local viewport = if camera then camera.ViewportSize else Vector2.new(1280, 800)
+		local s = math.clamp(viewport.Y / 820, 0.6, 1)
+		local left = MAP_LEFT + MAP_SIZE * s + 14
+		topScale.Scale = s
+		top.Position = UDim2.fromOffset(left, 6)
+		top.Size = UDim2.fromOffset(math.max(viewport.X - left - 14, 200) / s, 420)
+	end
+	if workspace.CurrentCamera then
+		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(placeTop)
+	end
+	placeTop()
+
 	-- Wave banner ---------------------------------------------------------------------------
 	local banner = Instance.new("Frame")
 	banner.Name = "Banner"
-	banner.AnchorPoint = Vector2.new(0.5, 0)
-	banner.Position = UDim2.new(0.5, 0, 0, 8)
-	banner.Size = UDim2.new(0.6, 0, 0, 48)
+	banner.Size = UDim2.new(1, 0, 0, 44)
+	banner.LayoutOrder = 1
 	banner.BackgroundColor3 = UI.White
-	banner.Parent = gui
+	banner.Parent = top
 	UI.Corner(banner, 16)
 	local bannerGradient = UI.Gradient(banner, UI.Good, UI.Good)
 	local bannerStroke = UI.Stroke(banner, UI.White, 3, 0.3)
 	local sizeLimit = Instance.new("UISizeConstraint")
-	sizeLimit.MaxSize = Vector2.new(760, 48)
+	sizeLimit.MaxSize = Vector2.new(760, 44)
 	sizeLimit.Parent = banner
 	UI.Padding(banner, 6)
 	local bannerLabel = UI.Label(banner, "", UDim2.fromScale(1, 1), UI.White, 30)
@@ -83,31 +116,29 @@ function HUDController.Start()
 	-- Coins / income / backpack pills ---------------------------------------------------------
 	local stats = Instance.new("Frame")
 	stats.BackgroundTransparency = 1
-	stats.AnchorPoint = Vector2.new(0.5, 0)
-	stats.Position = UDim2.new(0.5, 0, 0, 62)
-	stats.Size = UDim2.fromOffset(420, 38)
-	stats.Parent = gui
+	stats.Size = UDim2.new(1, 0, 0, 36)
+	stats.LayoutOrder = 2
+	stats.Parent = top
 	local statsLayout = Instance.new("UIListLayout")
 	statsLayout.FillDirection = Enum.FillDirection.Horizontal
 	statsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	statsLayout.Padding = UDim.new(0, 8)
+	statsLayout.Padding = UDim.new(0, 6)
 	statsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	statsLayout.Parent = stats
-	local coinsPill, coinsLabel = pill(stats, 150, UI.Gold, 1)
-	local _, incomeLabel = pill(stats, 110, Color3.fromRGB(140, 235, 150), 2)
-	local carryPill, carryLabel = pill(stats, 110, UI.White, 3)
+	local coinsPill, coinsLabel = pill(stats, 0.36, UI.Gold, 1)
+	local _, incomeLabel = pill(stats, 0.32, Color3.fromRGB(140, 235, 150), 2)
+	local carryPill, carryLabel = pill(stats, 0.32, UI.White, 3)
 
 	-- Which building we are in
 	local themePill = Instance.new("TextLabel")
-	themePill.AnchorPoint = Vector2.new(0.5, 0)
-	themePill.Position = UDim2.new(0.5, 0, 0, 106)
-	themePill.Size = UDim2.fromOffset(220, 24)
+	themePill.Size = UDim2.fromOffset(220, 22)
+	themePill.LayoutOrder = 4
 	themePill.BackgroundColor3 = UI.Darker
 	themePill.BackgroundTransparency = 0.35
 	themePill.Font = UI.Font
 	themePill.TextScaled = true
 	themePill.TextColor3 = UI.Muted
-	themePill.Parent = gui
+	themePill.Parent = top
 	UI.Round(themePill)
 	local function refreshTheme()
 		local name = workspace:GetAttribute("ThemeName")
@@ -141,7 +172,7 @@ function HUDController.Start()
 	end)
 	refreshStats()
 
-	-- HP bar (above the hotbar) -------------------------------------------------------------
+	-- HP bar (top column, under the coins) ------------------------------------------------
 	-- Nobody really takes damage in this game: HP is 100 - smoke/heat exposure.
 	-- Smoke (standing) and flames drain it, clean air refills it, at 0 you are caught.
 	task.spawn(function()
@@ -152,14 +183,23 @@ function HUDController.Start()
 			task.wait(0.5)
 		end
 	end)
+	-- A holder keeps room on the left for the heart badge.
+	local hpRow = Instance.new("Frame")
+	hpRow.BackgroundTransparency = 1
+	hpRow.Size = UDim2.new(1, 0, 0, 30)
+	hpRow.LayoutOrder = 3
+	hpRow.Parent = top
 	local hp = Instance.new("Frame")
 	hp.Name = "HPBar"
-	hp.AnchorPoint = Vector2.new(0.5, 1)
-	hp.Position = UDim2.new(0.5, 0, 1, -132)
-	hp.Size = UDim2.fromOffset(320, 30)
+	hp.AnchorPoint = Vector2.new(0.5, 0.5)
+	hp.Position = UDim2.new(0.5, 10, 0.5, 0)
+	hp.Size = UDim2.new(1, -40, 0, 26)
 	hp.BackgroundColor3 = UI.Darker
 	hp.BackgroundTransparency = 0.15
-	hp.Parent = gui
+	hp.Parent = hpRow
+	local hpCap = Instance.new("UISizeConstraint")
+	hpCap.MaxSize = Vector2.new(380, 26)
+	hpCap.Parent = hp
 	UI.Round(hp)
 	local hpStroke = UI.Stroke(hp, UI.White, 2.5, 0.2)
 	local hpScale = UI.Scale(hp)
@@ -182,7 +222,7 @@ function HUDController.Start()
 	local heart = Instance.new("TextLabel")
 	heart.AnchorPoint = Vector2.new(0.5, 0.5)
 	heart.Position = UDim2.new(0, 0, 0.5, 0)
-	heart.Size = UDim2.fromOffset(42, 42)
+	heart.Size = UDim2.fromOffset(36, 36)
 	heart.BackgroundColor3 = Color3.fromRGB(220, 50, 70)
 	heart.Font = UI.Font
 	heart.TextScaled = true
@@ -192,8 +232,8 @@ function HUDController.Start()
 	UI.Round(heart)
 	UI.Stroke(heart, UI.White, 2.5)
 	local heartScale = UI.Scale(heart)
-	local hpText = UI.Label(hp, "100", UDim2.new(1, -40, 1, -6), UI.White, 20)
-	hpText.Position = UDim2.fromOffset(30, 3)
+	local hpText = UI.Label(hp, "100", UDim2.new(1, -36, 1, -6), UI.White, 18)
+	hpText.Position = UDim2.fromOffset(26, 3)
 	hpText.TextStrokeTransparency = 0.3
 	hpText.ZIndex = 3
 
@@ -313,14 +353,16 @@ function HUDController.Start()
 		end)
 	end)
 
-	-- Tip toasts: top centre under the stats (the right side belongs to the minimap).
+	-- Tip toasts: in the top column, under the building name.
 	-- Newest on top, at most 3 at a time.
 	local toasts = Instance.new("Frame")
 	toasts.BackgroundTransparency = 1
-	toasts.AnchorPoint = Vector2.new(0.5, 0)
-	toasts.Position = UDim2.new(0.5, 0, 0, 138)
-	toasts.Size = UDim2.fromOffset(440, 180)
-	toasts.Parent = gui
+	toasts.Size = UDim2.new(1, 0, 0, 170)
+	toasts.LayoutOrder = 5
+	toasts.Parent = top
+	local toastCap = Instance.new("UISizeConstraint")
+	toastCap.MaxSize = Vector2.new(440, 170)
+	toastCap.Parent = toasts
 	local layout = Instance.new("UIListLayout")
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	layout.Padding = UDim.new(0, 6)
@@ -331,7 +373,7 @@ function HUDController.Start()
 	Remotes.SafetyTip.OnClientEvent:Connect(function(text: string, positive: boolean)
 		toastCount += 1
 		local toast = UI.Panel(toasts, "Toast", if positive then UI.Good else UI.Bad)
-		toast.Size = UDim2.new(1, 0, 0, 48)
+		toast.Size = UDim2.new(1, 0, 0, 44)
 		toast.LayoutOrder = -toastCount
 		UI.Padding(toast, 7)
 		local label = UI.Label(toast, text, UDim2.fromScale(1, 1), UI.White, 22)
