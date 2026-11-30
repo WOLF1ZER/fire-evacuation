@@ -12,6 +12,7 @@ local NAMES = {
 	"SafetyTip", -- (text: string, positive: boolean)
 	"Notice", -- (text: string) big centre-screen announcement
 	"ProfileChanged", -- (snapshot: ProfileSnapshot)
+	"Effect", -- (kind: string, position: Vector3, color: Color3?, text: string?) one-shot visual effect
 	-- client -> server
 	"SetCrouch", -- (crouching: boolean)
 	"BuyUpgrade", -- (id: UpgradeId)
@@ -48,6 +49,7 @@ return {
 	SafetyTip = get("SafetyTip"),
 	Notice = get("Notice"),
 	ProfileChanged = get("ProfileChanged"),
+	Effect = get("Effect"),
 	SetCrouch = get("SetCrouch"),
 	BuyUpgrade = get("BuyUpgrade"),
 	RequestSync = get("RequestSync"),

@@ -23,7 +23,14 @@ local body: Part? = nil
 local conn: RBXScriptConnection? = nil
 local sound: Sound? = nil
 
+local SHAKE = "WaveShake"
+local shaking = false
+
 local function stop()
+	if shaking then
+		RunService:UnbindFromRenderStep(SHAKE)
+		shaking = false
+	end
 	if conn then
 		conn:Disconnect()
 		conn = nil
@@ -72,6 +79,20 @@ local function makeBody(element: Types.Element): Part
 		light.Range = 40
 		light.Brightness = 3
 		light.Parent = p
+		local embers = Instance.new("ParticleEmitter")
+		embers.Shape = Enum.ParticleEmitterShape.Box
+		embers.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+		embers.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		embers.Color = ColorSequence.new(Color3.fromRGB(255, 220, 120), Color3.fromRGB(255, 90, 30))
+		embers.LightEmission = 1
+		embers.Size = NumberSequence.new(0.6, 0)
+		embers.Lifetime = NumberRange.new(1, 2)
+		embers.Speed = NumberRange.new(6, 14)
+		embers.SpreadAngle = Vector2.new(40, 40)
+		embers.EmissionDirection = Enum.NormalId.Top
+		embers.Acceleration = Vector3.new(0, 4, -6)
+		embers.Rate = 120
+		embers.Parent = p
 	else
 		p.Material = Enum.Material.SmoothPlastic
 		p.Color = Color3.fromRGB(70, 70, 75)
@@ -120,6 +141,24 @@ local function start(state: Types.WaveState)
 		s:Play()
 		sound = s
 	end
+
+	-- Camera shake that grows as the wave front gets close (fire shakes harder).
+	local strength = if isSmoke then 0.15 else 0.6
+	local camera = workspace.CurrentCamera
+	shaking = true
+	RunService:BindToRenderStep(SHAKE, Enum.RenderPriority.Camera.Value + 1, function()
+		local front = startZ - speed * (workspace:GetServerTimeNow() - startTime)
+		local distance = math.abs(camera.CFrame.Position.Z - front)
+		local amount = strength * math.clamp(1 - distance / 70, 0, 1)
+		if amount > 0.01 then
+			local t = os.clock() * 30
+			camera.CFrame *= CFrame.Angles(
+				math.rad(math.noise(t, 0) * amount * 2),
+				math.rad(math.noise(0, t) * amount * 2),
+				0
+			)
+		end
+	end)
 
 	conn = RunService.RenderStepped:Connect(function()
 		local front = startZ - speed * (workspace:GetServerTimeNow() - startTime)

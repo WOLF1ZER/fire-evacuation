@@ -133,6 +133,157 @@ local function findTool(player: Player): Tool?
 	return if tool and tool:IsA("Tool") then tool else nil
 end
 
+local EXT_RED = Color3.fromRGB(210, 30, 30)
+local EXT_BLACK = Color3.fromRGB(25, 25, 28)
+
+local function toolPart(
+	tool: Tool,
+	handle: BasePart,
+	size: Vector3,
+	offset: CFrame,
+	color: Color3,
+	material: Enum.Material?,
+	shape: Enum.PartType?
+): Part
+	local p = Instance.new("Part")
+	p.Size = size
+	p.Shape = shape or Enum.PartType.Block
+	p.CFrame = handle.CFrame * offset
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Massless = true
+	p.Parent = tool
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = handle
+	weld.Part1 = p
+	weld.Parent = p
+	return p
+end
+
+-- A red extinguisher: cylinder tank, valve, lever, gauge, hose and nozzle.
+-- The tool's Handle is +Y up and -Z forward in the player's hand.
+local function buildExtinguisherModel(tool: Tool)
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(0.6, 0.6, 0.6)
+	handle.Transparency = 1
+	handle.CanCollide = false
+	handle.Massless = true
+	handle.Parent = tool
+
+	local upright = CFrame.Angles(0, 0, math.rad(90)) -- cylinders point along X
+	local alongZ = CFrame.Angles(0, math.rad(90), 0)
+	toolPart(
+		tool,
+		handle,
+		Vector3.new(2.2, 1, 1),
+		CFrame.new(0, -0.5, 0) * upright,
+		EXT_RED,
+		Enum.Material.Metal,
+		Enum.PartType.Cylinder
+	)
+	toolPart(
+		tool,
+		handle,
+		Vector3.new(0.5, 1.03, 1.03),
+		CFrame.new(0, -0.6, 0) * upright,
+		Color3.fromRGB(245, 245, 240),
+		Enum.Material.SmoothPlastic,
+		Enum.PartType.Cylinder
+	)
+	toolPart(
+		tool,
+		handle,
+		Vector3.new(1, 1, 1),
+		CFrame.new(0, 0.55, 0),
+		EXT_RED,
+		Enum.Material.Metal,
+		Enum.PartType.Ball
+	)
+	toolPart(tool, handle, Vector3.new(0.4, 0.4, 0.4), CFrame.new(0, 1.1, 0), EXT_BLACK, Enum.Material.Metal)
+	toolPart(
+		tool,
+		handle,
+		Vector3.new(0.18, 0.12, 1),
+		CFrame.new(0, 1.35, -0.25) * CFrame.Angles(math.rad(-12), 0, 0),
+		EXT_BLACK,
+		Enum.Material.Metal
+	)
+	toolPart(
+		tool,
+		handle,
+		Vector3.new(0.08, 0.38, 0.38),
+		CFrame.new(0, 0.75, -0.42) * alongZ,
+		Color3.fromRGB(240, 240, 240),
+		Enum.Material.SmoothPlastic,
+		Enum.PartType.Cylinder
+	)
+	toolPart(
+		tool,
+		handle,
+		Vector3.new(0.06, 0.12, 0.12),
+		CFrame.new(0, 0.78, -0.47) * alongZ,
+		Color3.fromRGB(60, 220, 90),
+		Enum.Material.Neon,
+		Enum.PartType.Cylinder
+	)
+	toolPart(
+		tool,
+		handle,
+		Vector3.new(0.16, 0.16, 1.1),
+		CFrame.new(0, 1.05, -0.65) * CFrame.Angles(math.rad(25), 0, 0),
+		EXT_BLACK,
+		Enum.Material.Rubber
+	)
+	toolPart(
+		tool,
+		handle,
+		Vector3.new(0.55, 0.28, 0.28),
+		CFrame.new(0, 0.85, -1.25) * alongZ,
+		EXT_BLACK,
+		Enum.Material.Metal,
+		Enum.PartType.Cylinder
+	)
+end
+
+-- The spray comes out in front of the player. A ParticleEmitter's Emit() on the server
+-- doesn't replicate, so we switch Enabled on briefly (that does replicate to everyone).
+local function puff(root: BasePart)
+	local attachment = root:FindFirstChild("SprayPoint")
+	if not attachment then
+		local a = Instance.new("Attachment")
+		a.Name = "SprayPoint"
+		a.Position = Vector3.new(0.6, 0.4, -2)
+		a.Parent = root
+		local spray = Instance.new("ParticleEmitter")
+		spray.Name = "Spray"
+		spray.Enabled = false
+		spray.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		spray.Color = ColorSequence.new(Color3.fromRGB(245, 248, 255))
+		spray.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 4) })
+		spray.Transparency =
+			NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+		spray.Lifetime = NumberRange.new(0.5, 0.8)
+		spray.Speed = NumberRange.new(22, 28)
+		spray.SpreadAngle = Vector2.new(10, 10)
+		spray.Drag = 3
+		spray.Rate = 140
+		spray.EmissionDirection = Enum.NormalId.Front
+		spray.Parent = a
+		attachment = a
+	end
+	local spray = (attachment :: Instance):FindFirstChild("Spray")
+	if spray and spray:IsA("ParticleEmitter") then
+		spray.Enabled = true
+		task.delay(0.35, function()
+			spray.Enabled = false
+		end)
+	end
+end
+
 local function giveExtinguisher(player: Player)
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	if not backpack or findTool(player) then
@@ -149,24 +300,10 @@ local function giveExtinguisher(player: Player)
 	tool:SetAttribute("Charges", charges(player))
 	updateTip()
 
-	local handle = Instance.new("Part")
-	handle.Name = "Handle"
-	handle.Size = Vector3.new(0.8, 2, 0.8)
-	handle.Color = Color3.fromRGB(200, 30, 30)
-	handle.CanCollide = false
-	handle.Massless = true
-	handle.Parent = tool
-
-	local spray = Instance.new("ParticleEmitter")
-	spray.Enabled = false
-	spray.Color = ColorSequence.new(Color3.fromRGB(240, 240, 240))
-	spray.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 3) })
-	spray.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
-	spray.Lifetime = NumberRange.new(0.6, 0.9)
-	spray.Speed = NumberRange.new(18, 24)
-	spray.SpreadAngle = Vector2.new(12, 12)
-	spray.EmissionDirection = Enum.NormalId.Front
-	spray.Parent = handle
+	buildExtinguisherModel(tool)
+	if Config.ExtinguisherIcon ~= "" then
+		tool.TextureId = Config.ExtinguisherIcon
+	end
 
 	local lastUse = 0
 	tool.Activated:Connect(function()
@@ -180,11 +317,11 @@ local function giveExtinguisher(player: Player)
 		end
 		lastUse = os.clock()
 		tool:SetAttribute("Charges", left - 1)
-		spray:Emit(40)
 		local root = PlayerState.GetRoot(player)
 		if not root then
 			return
 		end
+		puff(root)
 		local result = HazardService.Extinguish(root.Position, root.CFrame.LookVector)
 		if result == "extinguished" then
 			SafetyEventService.Record(player, "ExtinguishedSmallFire")

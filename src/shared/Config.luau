@@ -92,14 +92,37 @@ Config.Extinguisher = {
 -- Coins for unlocking a Safety Card (first time a good lesson happens).
 Config.LessonBonusCoins = 100
 
+-- Slide: press crouch (C) while running to slide, then stay low.
+Config.Slide = {
+	Seconds = 0.65,
+	SpeedMultiplier = 1.9, -- start speed = walk speed x this, slows down to crouch speed
+	CooldownSeconds = 1.1,
+}
+
+-- Building themes ("scenes"). A new maze uses the next theme in this order.
+Config.Themes = {
+	Order = { "Apartment", "School", "Hospital", "Warehouse" },
+	PropChance = 0.6, -- chance that a room gets furniture against one of its walls
+	LampEvery = 2, -- a ceiling lamp in every Nth room (checkerboard)
+	ExitSignChance = 0.55, -- chance a crossroads shows a green EXIT sign toward the station
+	FlickerFromDepth = 0.55, -- lamps deeper than this flicker (0 = station, 1 = fire core)
+}
+
 -- Audio: paste asset IDs ("rbxassetid://123") from the Creator Store. Empty = silent.
+-- The UI sounds use files that ship with Roblox, so they work out of the box.
 Config.Sounds = {
 	Alarm = "",
 	FireWave = "",
 	SmokeWave = "",
+	UIClick = "rbxasset://sounds/clickfast.wav",
+	Reward = "rbxasset://sounds/electronicpingshort.wav",
+	Slide = "",
 }
 
 -- Optional crouch animation ("rbxassetid://..."). Empty = camera-only crouch.
 Config.CrouchAnimationId = ""
+
+-- Optional hotbar image for the extinguisher ("rbxassetid://..."). Empty = 🧯 emoji icon.
+Config.ExtinguisherIcon = ""
 
 return Config

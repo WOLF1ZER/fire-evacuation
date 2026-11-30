@@ -1,20 +1,51 @@
 --!strict
--- Tiny helpers so UI code stays short. All UI is built in code for now;
--- it can be replaced with designed ScreenGuis later.
+-- UI toolkit: one place for the game's look (colors, gradients, outlines, animations),
+-- so every screen feels the same. All UI is built in code.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
 
 local UI = {}
 
 UI.Font = Enum.Font.FredokaOne
-UI.Dark = Color3.fromRGB(24, 26, 36)
-UI.Good = Color3.fromRGB(46, 160, 90)
-UI.Bad = Color3.fromRGB(220, 110, 30)
-UI.Danger = Color3.fromRGB(210, 45, 45)
+UI.BodyFont = Enum.Font.GothamBold
+UI.Dark = Color3.fromRGB(24, 26, 38)
+UI.Darker = Color3.fromRGB(15, 16, 26)
+UI.Card = Color3.fromRGB(38, 42, 62)
+UI.Good = Color3.fromRGB(52, 184, 100)
+UI.Bad = Color3.fromRGB(235, 125, 40)
+UI.Danger = Color3.fromRGB(225, 50, 50)
 UI.Gold = Color3.fromRGB(255, 205, 60)
+UI.Blue = Color3.fromRGB(60, 150, 235)
+UI.Muted = Color3.fromRGB(150, 155, 175)
+UI.White = Color3.new(1, 1, 1)
 
-function UI.Corner(parent: Instance, radius: number?)
+local function lighten(c: Color3, amount: number): Color3
+	return c:Lerp(Color3.new(1, 1, 1), amount)
+end
+
+local function darken(c: Color3, amount: number): Color3
+	return c:Lerp(Color3.new(0, 0, 0), amount)
+end
+
+UI.Lighten = lighten
+UI.Darken = darken
+
+function UI.Corner(parent: Instance, radius: number?): UICorner
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(0, radius or 12)
 	c.Parent = parent
+	return c
+end
+
+function UI.Round(parent: Instance): UICorner
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(1, 0)
+	c.Parent = parent
+	return c
 end
 
 function UI.Padding(parent: Instance, px: number)
@@ -26,42 +57,200 @@ function UI.Padding(parent: Instance, px: number)
 	p.Parent = parent
 end
 
-function UI.Label(parent: Instance, text: string, size: UDim2, color: Color3?): TextLabel
+function UI.Stroke(parent: Instance, color: Color3, thickness: number?, transparency: number?): UIStroke
+	local s = Instance.new("UIStroke")
+	s.Color = color
+	s.Thickness = thickness or 2
+	s.Transparency = transparency or 0
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = parent
+	return s
+end
+
+-- Vertical gradient from `top` to `bottom` (rotation 90 = top to bottom).
+function UI.Gradient(parent: Instance, top: Color3, bottom: Color3, rotation: number?): UIGradient
+	local g = Instance.new("UIGradient")
+	g.Color = ColorSequence.new(top, bottom)
+	g.Rotation = rotation or 90
+	g.Parent = parent
+	return g
+end
+
+-- A scale handle for pop/hover animations (one per object).
+function UI.Scale(object: GuiObject): UIScale
+	local existing = object:FindFirstChildOfClass("UIScale")
+	if existing then
+		return existing
+	end
+	local s = Instance.new("UIScale")
+	s.Parent = object
+	return s
+end
+
+function UI.Tween(
+	object: Instance,
+	seconds: number,
+	goal: { [string]: any },
+	style: Enum.EasingStyle?,
+	direction: Enum.EasingDirection?
+): Tween
+	local t = TweenService:Create(
+		object,
+		TweenInfo.new(seconds, style or Enum.EasingStyle.Quad, direction or Enum.EasingDirection.Out),
+		goal
+	)
+	t:Play()
+	return t
+end
+
+-- Springy "pop in" from small to normal size.
+function UI.Pop(object: GuiObject, from: number?)
+	local s = UI.Scale(object)
+	s.Scale = from or 0.6
+	UI.Tween(s, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+end
+
+local soundCache: { [string]: Sound } = {}
+function UI.PlaySound(id: string, volume: number?)
+	if id == "" then
+		return
+	end
+	local sound = soundCache[id]
+	if not sound then
+		local s = Instance.new("Sound")
+		s.SoundId = id
+		s.Volume = volume or 0.5
+		s.Parent = SoundService
+		soundCache[id] = s
+		sound = s
+	end
+	SoundService:PlayLocalSound(sound)
+end
+
+-- Hover grows the button a little, pressing squishes it, clicking plays a sound.
+function UI.Interactive(button: GuiButton)
+	local s = UI.Scale(button)
+	button.MouseEnter:Connect(function()
+		UI.Tween(s, 0.15, { Scale = 1.06 })
+	end)
+	button.MouseLeave:Connect(function()
+		UI.Tween(s, 0.15, { Scale = 1 })
+	end)
+	button.MouseButton1Down:Connect(function()
+		UI.Tween(s, 0.08, { Scale = 0.93 })
+	end)
+	button.MouseButton1Up:Connect(function()
+		UI.Tween(s, 0.2, { Scale = 1.04 }, Enum.EasingStyle.Back)
+	end)
+	button.Activated:Connect(function()
+		UI.PlaySound(Config.Sounds.UIClick, 0.4)
+	end)
+end
+
+function UI.Label(parent: Instance, text: string, size: UDim2, color: Color3?, maxTextSize: number?): TextLabel
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
 	l.Size = size
 	l.Font = UI.Font
 	l.TextScaled = true
 	l.TextWrapped = true
-	l.TextColor3 = color or Color3.new(1, 1, 1)
-	l.TextStrokeTransparency = 0.6
+	l.TextColor3 = color or UI.White
+	l.TextStrokeTransparency = 0.7
 	l.Text = text
+	local limit = Instance.new("UITextSizeConstraint")
+	limit.MaxTextSize = maxTextSize or 36
+	limit.Parent = l
 	l.Parent = parent
 	return l
 end
 
-function UI.Panel(parent: Instance, name: string): Frame
+-- Dark rounded panel with a soft gradient and outline.
+function UI.Panel(parent: Instance, name: string, color: Color3?): Frame
+	local base = color or UI.Dark
 	local f = Instance.new("Frame")
 	f.Name = name
-	f.BackgroundColor3 = UI.Dark
-	f.BackgroundTransparency = 0.2
+	f.BackgroundColor3 = UI.White
+	f.BackgroundTransparency = 0.08
+	f.BorderSizePixel = 0
 	f.Parent = parent
-	UI.Corner(f)
+	UI.Corner(f, 14)
+	UI.Gradient(f, lighten(base, 0.08), darken(base, 0.15))
+	UI.Stroke(f, lighten(base, 0.35), 2, 0.4)
 	return f
 end
 
+-- Glossy button: gradient fill, dark outline, hover/press animation and click sound.
 function UI.Button(parent: Instance, text: string, color: Color3, size: UDim2): TextButton
 	local b = Instance.new("TextButton")
 	b.Size = size
-	b.BackgroundColor3 = color
+	b.BackgroundColor3 = UI.White
+	b.BorderSizePixel = 0
+	b.AutoButtonColor = false
 	b.Font = UI.Font
 	b.TextScaled = true
-	b.TextColor3 = Color3.new(1, 1, 1)
+	b.TextColor3 = UI.White
+	b.TextStrokeTransparency = 0.5
 	b.Text = text
-	b.AutoButtonColor = true
 	b.Parent = parent
-	UI.Corner(b, 10)
+	local limit = Instance.new("UITextSizeConstraint")
+	limit.MaxTextSize = 30
+	limit.Parent = b
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 4)
+	pad.PaddingBottom = UDim.new(0, 4)
+	pad.PaddingLeft = UDim.new(0, 6)
+	pad.PaddingRight = UDim.new(0, 6)
+	pad.Parent = b
+	UI.Corner(b, 12)
+	UI.SetButtonColor(b, color)
+	UI.Interactive(b)
 	return b
+end
+
+-- Recolor a button made by UI.Button (gradient + outline).
+function UI.SetButtonColor(b: GuiObject, color: Color3)
+	local g = b:FindFirstChildOfClass("UIGradient") or UI.Gradient(b, color, color)
+	g.Color = ColorSequence.new(lighten(color, 0.25), darken(color, 0.12))
+	local s = b:FindFirstChildOfClass("UIStroke") or UI.Stroke(b, color, 2.5)
+	s.Color = darken(color, 0.45)
+end
+
+-- A thin progress bar; returns the fill frame (set its Size.X.Scale).
+function UI.Bar(parent: Instance, size: UDim2, color: Color3): (Frame, Frame)
+	local back = Instance.new("Frame")
+	back.Size = size
+	back.BackgroundColor3 = UI.Darker
+	back.BorderSizePixel = 0
+	back.Parent = parent
+	UI.Round(back)
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(0, 1)
+	fill.BackgroundColor3 = UI.White
+	fill.BorderSizePixel = 0
+	fill.Parent = back
+	UI.Round(fill)
+	UI.Gradient(fill, lighten(color, 0.3), color)
+	return back, fill
+end
+
+-- Small red "!" bubble in the corner of a button.
+function UI.Badge(parent: GuiObject): TextLabel
+	local badge = Instance.new("TextLabel")
+	badge.Name = "Badge"
+	badge.AnchorPoint = Vector2.new(0.5, 0.5)
+	badge.Position = UDim2.new(1, -6, 0, 6)
+	badge.Size = UDim2.fromOffset(24, 24)
+	badge.BackgroundColor3 = UI.Danger
+	badge.Font = UI.Font
+	badge.TextScaled = true
+	badge.TextColor3 = UI.White
+	badge.Text = "!"
+	badge.Visible = false
+	badge.ZIndex = 5
+	badge.Parent = parent
+	UI.Round(badge)
+	UI.Stroke(badge, UI.White, 2)
+	return badge
 end
 
 function UI.Short(n: number): string

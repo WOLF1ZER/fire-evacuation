@@ -35,10 +35,18 @@ the element players fail at. The first 2 waves on a server are a fixed tutorial.
   (`"N" | "S"`) widen to `string` when iterating lists, so MazeService uses record types
   (`PerDir<T>`) and `Dir = string`. Clients fire `RequestSync` on start to get the current
   wave state + profile (a queued remote event only reaches its first listener).
-- The map is a code-built placeholder (gray boxes). The owner will build nicer art later
-  via `ServerStorage.TileKit` overrides (`Floor`, `Wall`, `WallDoorway`; see
-  MazeService `kitPiece`).
-- Sound IDs are empty in `Config.Sounds`.
+- v0.3 visual overhaul (code-built, no uploaded assets): 4 themed buildings that rotate on
+  every rebuild (Apartment, School, Hospital, Warehouse: `Themes.luau`), furniture props,
+  wall lamps that flicker near the fire, green EXIT signs pointing to the way out, scorched
+  walls near the fire core, a city street outside (fire truck with raised ladder, pet
+  ambulance, PET TRIAGE drop-off pad, police tape, lamps, trees), a burning facade with
+  smoking windows, a city skyline, per-theme lighting. New UI (gradients, outlines,
+  animations), custom extinguisher hotbar, slide (C while running), carried pets above the
+  head, and effects (rescue sparkles, deposit confetti, steam, camera shake, embers).
+  NOT yet playtested in Studio.
+- Walls/floors can still be swapped for real art via `ServerStorage.TileKit` overrides
+  (`Floor`, `Wall`, `WallDoorway`; see MazeService `kitPiece`).
+- Wave/alarm sound IDs are empty in `Config.Sounds` (UI sounds use built-in Roblox files).
 - `docs/GAME_DESIGN.md` and `README.md` were updated briefly; they may need polish.
 
 ## Stack / workflow
@@ -52,7 +60,8 @@ press Play. Everything (maze, station, spawn) is built at runtime.
 src/shared   (ReplicatedStorage.Shared)
   Config        all tuning numbers
   Types         WaveState, SafetyEventKind, ProfileSnapshot...
-  Remotes       WaveState, SafetyTip, Notice, ProfileChanged | SetCrouch, BuyUpgrade
+  Remotes       WaveState, SafetyTip, Notice, ProfileChanged, Effect | SetCrouch, BuyUpgrade, RequestSync
+  Themes        building themes: materials, colors, props, lighting mood
   WaveTypes     Smoke, Fire, HeavySmoke, Flashover
   Pets          pet defs + RollForDepth(depth 0..1)
   Upgrades      Speed, Carry, Mask, Extinguisher (+ cost/effect functions)
@@ -62,6 +71,10 @@ src/server   (ServerScriptService.Server)
   PlayerState     per-player session state (knocked, frozenUntil, carrying)
   WaveDirector    adaptive AI director
   EmergencyNumbers
+  MazeProps       furniture builders (Sofa, Desks, Bed, Crates...), Lamp, ExitSign
+  Station         the street in front of the building + fire station + spawn
+  City            burning facade, roof smoke, skyline
+  Atmosphere      per-theme Lighting (Atmosphere, Bloom, SunRays, ColorCorrection)
   Services/
     DataService        DataStore profile: coins, upgrades, pets, lessons, rescued; income tick
     SafetyEventService Record(player, kind): unlock card, bonus, tip; Recorded signal
@@ -73,7 +86,9 @@ src/server   (ServerScriptService.Server)
     UpgradeService     BuyUpgrade remote
     WaveService        cycle Calm -> Warning -> Wave (band sweep from +Z to Z=0) -> rebuild every N waves
 src/client   (StarterPlayerScripts.Client)
-  UI.luau helpers; Controllers: HUD, WaveVFX (client-animated wave), Alarm, Crouch, Menu (Shop/Pets/Safety)
+  UI.luau toolkit (gradients, strokes, Pop/Interactive animations, sounds)
+  Controllers: HUD, WaveVFX (client-animated wave + shake), Alarm, Crouch (+ slide),
+               Menu (Shop/Pets/Safety), Hotbar (custom extinguisher button), Effects
 ```
 Rules: the server is authoritative (coins, catches, upgrades). Clients only render and send
 requests. Waves are animated client-side from `startTime/startZ/speed`, so no per-frame

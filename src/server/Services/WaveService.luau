@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Themes = require(ReplicatedStorage.Shared.Themes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 local WaveTypes = require(ReplicatedStorage.Shared.WaveTypes)
@@ -38,8 +39,14 @@ local function noticeAll(text: string)
 	Remotes.Notice:FireAllClients(text)
 end
 
+local themeIndex = 0
+
+-- Each new maze uses the next theme ("scene") in Config.Themes.Order.
 local function buildMaze()
-	local maze = MazeService.Build()
+	local order = Config.Themes.Order
+	themeIndex = themeIndex % #order + 1
+	local theme = Themes[order[themeIndex]]
+	local maze = MazeService.Build(theme)
 	InteractionService.Setup(maze)
 	PetService.Reset()
 	HazardService.ClearFlares()
@@ -162,7 +169,8 @@ local function rebuild()
 		end
 	end
 	task.wait(0.5) -- let pets get dropped off first
-	buildMaze()
+	local maze = buildMaze()
+	noticeAll(`{maze.theme.icon} New building: {string.upper(maze.theme.name)}!`)
 	task.wait(1.5)
 end
 

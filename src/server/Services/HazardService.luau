@@ -122,9 +122,18 @@ local function makeFlare(position: Vector3, small: boolean): Flare
 	p.Shape = Enum.PartType.Cylinder
 	p.Size = Vector3.new(0.4, radius * 2, radius * 2)
 	p.CFrame = CFrame.new(position + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90))
-	p.Material = Enum.Material.Neon
+	p.Material = Enum.Material.CrackedLava
 	p.Color = if small then Color3.fromRGB(255, 150, 40) else Color3.fromRGB(255, 70, 20)
-	p.Transparency = 0.3
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	smoke.Color = ColorSequence.new(Color3.fromRGB(60, 55, 55))
+	smoke.Size = NumberSequence.new(radius * 0.6, radius * 1.6)
+	smoke.Transparency = NumberSequence.new(0.5, 1)
+	smoke.Lifetime = NumberRange.new(2, 3.5)
+	smoke.Speed = NumberRange.new(3, 6)
+	smoke.EmissionDirection = Enum.NormalId.Right -- the disc is a tipped cylinder: +X points up
+	smoke.Rate = if small then 4 else 10
+	smoke.Parent = p
 	local fire = Instance.new("Fire")
 	fire.Size = if small then 6 else 16
 	fire.Heat = if small then 8 else 18
@@ -185,6 +194,7 @@ function HazardService.Extinguish(origin: Vector3, direction: Vector3): Extingui
 			local facing = dist < 0.01 or offset.Unit:Dot(dir) >= Config.Extinguisher.ConeDot
 			if facing then
 				if flare.small then
+					Remotes.Effect:FireAllClients("Steam", flare.part.Position, Color3.new(1, 1, 1))
 					flare.part:Destroy()
 					table.remove(flares, i)
 					result = "extinguished"

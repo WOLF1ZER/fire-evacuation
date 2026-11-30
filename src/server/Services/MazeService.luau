@@ -1,5 +1,6 @@
 --!strict
--- Generates a new maze (recursive backtracker + a few loops) and builds it out of parts.
+-- Generates a new maze (recursive backtracker + a few loops) and builds it out of parts,
+-- styled by a Theme (see ReplicatedStorage.Shared.Themes).
 --
 -- Layout (top view):
 --
@@ -9,13 +10,18 @@
 --     └──────┐ ┌───────┘   entrance in the middle of row 1
 --        fire station       Z < 0, players spawn here and drop off pets
 --
--- Every piece is a placeholder. Put Models named "Floor", "Wall" or "WallDoorway" in
--- ServerStorage.TileKit to replace them with nice art (see docs/TILE_KIT.md).
+-- Walls and floors can be replaced with real art: put Models named "Floor", "Wall" or
+-- "WallDoorway" in ServerStorage.TileKit and they are used instead of the placeholders.
 
 local ServerStorage = game:GetService("ServerStorage")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Themes = require(ReplicatedStorage.Shared.Themes)
+local Atmosphere = require(script.Parent.Parent.Atmosphere)
+local City = require(script.Parent.Parent.City)
+local MazeProps = require(script.Parent.Parent.MazeProps)
+local Station = require(script.Parent.Parent.Station)
 
 -- Always "N" | "S" | "E" | "W". Kept as `string` because strict mode widens literal unions
 -- when iterating a list, and record types (PerDir) can be indexed with a string.
@@ -32,6 +38,7 @@ export type Cell = {
 
 export type Maze = {
 	model: Model,
+	theme: Themes.Theme,
 	cells: { Cell },
 	normalCells: { Cell },
 	passageDoors: { Model },
@@ -60,13 +67,11 @@ local WT, WH = M.WallThickness, M.WallHeight
 local DW, DH = M.DoorwayWidth, M.DoorHeight
 local FLOOR_TOP = 0.1
 local ENTRANCE_X = math.ceil(W / 2)
+local TRIM_HEIGHT = 1.2
 
-local WALL_COLOR = Color3.fromRGB(226, 220, 205)
 local DOOR_COLOR = Color3.fromRGB(150, 105, 70)
 local FIRE_DOOR_COLOR = Color3.fromRGB(190, 40, 40)
-local SHELTER_FLOOR = Color3.fromRGB(120, 190, 130)
-local NEAR_FLOOR = Color3.fromRGB(175, 185, 195)
-local FAR_FLOOR = Color3.fromRGB(120, 70, 55)
+local SCORCHED = Color3.fromRGB(45, 35, 30)
 
 local MazeService = {}
 
@@ -81,6 +86,10 @@ end
 
 local function cellCenter(x: number, y: number): Vector3
 	return Vector3.new((x - (W + 1) / 2) * CS, FLOOR_TOP, (y - 0.5) * CS)
+end
+
+local function depthOf(y: number): number
+	return (y - 1) / math.max(D - 1, 1)
 end
 
 local function openCount(cell: Cell): number
@@ -109,21 +118,28 @@ local function shuffle<T>(list: { T })
 	end
 end
 
-local function part(parent: Instance, name: string, size: Vector3, cframe: CFrame, color: Color3): Part
+local function part(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cframe: CFrame,
+	color: Color3,
+	material: Enum.Material?
+): Part
 	local p = Instance.new("Part")
 	p.Name = name
 	p.Anchored = true
 	p.Size = size
 	p.CFrame = cframe
 	p.Color = color
-	p.Material = Enum.Material.SmoothPlastic
+	p.Material = material or Enum.Material.SmoothPlastic
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	p.Parent = parent
 	return p
 end
 
--- Uses ServerStorage.TileKit.<name> if it exists, otherwise builds the placeholder.
+-- Uses ServerStorage.TileKit.<name> if it exists, otherwise returns false (build the placeholder).
 local function kitPiece(name: string, cframe: CFrame, parent: Instance): boolean
 	local kit = ServerStorage:FindFirstChild("TileKit")
 	local template = kit and kit:FindFirstChild(name)
@@ -139,7 +155,6 @@ end
 local function billboard(parent: BasePart, text: string, color: Color3, size: UDim2)
 	local gui = Instance.new("BillboardGui")
 	gui.Size = size
-	gui.StudsOffset = Vector3.new(0, 0, 0)
 	gui.MaxDistance = 90
 	gui.LightInfluence = 0
 	local label = Instance.new("TextLabel")
@@ -152,6 +167,14 @@ local function billboard(parent: BasePart, text: string, color: Color3, size: UD
 	label.Text = text
 	label.Parent = gui
 	gui.Parent = parent
+end
+
+-- Point on the floor at the inner face of side `d` of a cell, looking into the room.
+local function wallAnchor(cell: Cell, d: Dir): CFrame
+	local c = cellCenter(cell.x, cell.y)
+	local dir = WORLD_DIR[d]
+	local p = c + dir * (CS / 2 - WT / 2)
+	return CFrame.lookAt(p, p - dir)
 end
 
 -- Generation ------------------------------------------------------------------------------
@@ -253,48 +276,107 @@ end
 -- Building ------------------------------------------------------------------------------------
 
 type EdgeDoor = string? -- "Passage" | "Shelter" | nil (see Dir for why it is a string)
+type WallStyle = { color: Color3, material: Enum.Material, trim: Color3 }
 
-local function buildEdge(parent: Instance, center: Vector3, rotated: boolean, open: boolean, door: EdgeDoor): Model?
+-- A wall piece with a baseboard along the bottom on both sides.
+local function wallPiece(parent: Instance, length: number, cf: CFrame, style: WallStyle)
+	part(parent, "Wall", Vector3.new(length, WH, WT), cf * CFrame.new(0, WH / 2, 0), style.color, style.material)
+	part(parent, "Trim", Vector3.new(length, TRIM_HEIGHT, WT + 0.3), cf * CFrame.new(0, TRIM_HEIGHT / 2, 0), style.trim)
+end
+
+local function buildEdge(
+	parent: Instance,
+	center: Vector3,
+	rotated: boolean,
+	open: boolean,
+	door: EdgeDoor,
+	style: WallStyle
+): Model?
 	local base = CFrame.new(center) * (if rotated then CFrame.Angles(0, math.rad(90), 0) else CFrame.identity)
 	local length = CS + WT
 
 	if not open then
-		local cf = base * CFrame.new(0, WH / 2, 0)
-		if not kitPiece("Wall", cf, parent) then
-			part(parent, "Wall", Vector3.new(length, WH, WT), cf, WALL_COLOR)
+		if not kitPiece("Wall", base * CFrame.new(0, WH / 2, 0), parent) then
+			wallPiece(parent, length, base, style)
 		end
 		return nil
 	end
 
-	local doorwayCf = base * CFrame.new(0, WH / 2, 0)
-	if not kitPiece("WallDoorway", doorwayCf, parent) then
+	if not kitPiece("WallDoorway", base * CFrame.new(0, WH / 2, 0), parent) then
 		local segment = (length - DW) / 2
 		local offset = DW / 2 + segment / 2
-		part(parent, "Wall", Vector3.new(segment, WH, WT), base * CFrame.new(-offset, WH / 2, 0), WALL_COLOR)
-		part(parent, "Wall", Vector3.new(segment, WH, WT), base * CFrame.new(offset, WH / 2, 0), WALL_COLOR)
-		part(parent, "Lintel", Vector3.new(DW, WH - DH, WT), base * CFrame.new(0, DH + (WH - DH) / 2, 0), WALL_COLOR)
+		wallPiece(parent, segment, base * CFrame.new(-offset, 0, 0), style)
+		wallPiece(parent, segment, base * CFrame.new(offset, 0, 0), style)
+		part(
+			parent,
+			"Lintel",
+			Vector3.new(DW, WH - DH, WT),
+			base * CFrame.new(0, DH + (WH - DH) / 2, 0),
+			style.color,
+			style.material
+		)
+		-- Door frame
+		for _, x in { -DW / 2, DW / 2 } do
+			part(parent, "Frame", Vector3.new(0.5, DH, WT + 0.4), base * CFrame.new(x, DH / 2, 0), style.trim)
+		end
 	end
 
 	if not door then
 		return nil
 	end
 
+	local isShelter = door == "Shelter"
 	local model = Instance.new("Model")
-	model.Name = if door == "Shelter" then "FireDoor" else "Door"
+	model.Name = if isShelter then "FireDoor" else "Door"
 	local panel = part(
 		model,
 		"Panel",
-		Vector3.new(DW - 0.2, DH - 0.1, 0.6),
+		Vector3.new(DW - 0.6, DH - 0.1, 0.6),
 		base * CFrame.new(0, DH / 2, 0),
-		if door == "Shelter" then FIRE_DOOR_COLOR else DOOR_COLOR
+		if isShelter then FIRE_DOOR_COLOR else DOOR_COLOR,
+		if isShelter then Enum.Material.DiamondPlate else Enum.Material.Wood
 	)
-	panel.Material = if door == "Shelter" then Enum.Material.DiamondPlate else Enum.Material.Wood
-	local hinge = part(model, "Hinge", Vector3.new(0.4, DH, 0.4), base * CFrame.new(-DW / 2, DH / 2, 0), DOOR_COLOR)
+	local hinge =
+		part(model, "Hinge", Vector3.new(0.4, DH, 0.4), base * CFrame.new(-(DW - 0.6) / 2, DH / 2, 0), DOOR_COLOR)
 	hinge.Transparency = 1
 	hinge.CanCollide = false
+	-- Handle + window/sign, welded so they swing with the panel.
+	local handle = part(
+		model,
+		"Handle",
+		Vector3.new(0.3, 0.3, 1),
+		panel.CFrame * CFrame.new((DW - 0.6) / 2 - 1, -0.6, 0),
+		Color3.fromRGB(220, 200, 120),
+		Enum.Material.Metal
+	)
+	handle.CanCollide = false
+	handle.Anchored = false
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = panel
+	weld.Part1 = handle
+	weld.Parent = handle
+	if isShelter then
+		for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+			local gui = Instance.new("SurfaceGui")
+			gui.Face = face
+			gui.LightInfluence = 0.3
+			gui.PixelsPerStud = 30
+			local label = Instance.new("TextLabel")
+			label.BackgroundTransparency = 1
+			label.Size = UDim2.fromScale(1, 0.35)
+			label.Position = UDim2.fromScale(0, 0.12)
+			label.Font = Enum.Font.FredokaOne
+			label.TextScaled = true
+			label.TextColor3 = Color3.fromRGB(255, 255, 255)
+			label.TextStrokeTransparency = 0.3
+			label.Text = "🛡️ FIRE DOOR\nKeep closed"
+			label.Parent = gui
+			gui.Parent = panel
+		end
+	end
 	model.PrimaryPart = panel
-	model:SetAttribute("IsShelter", door == "Shelter")
-	model:SetAttribute("StartsOpen", door == "Shelter")
+	model:SetAttribute("IsShelter", isShelter)
+	model:SetAttribute("StartsOpen", isShelter)
 	model.Parent = parent
 	return model
 end
@@ -315,64 +397,28 @@ local function keyFor(cell: Cell, d: Dir): string
 	return edgeKey(cell.x - 1, cell.y, "E")
 end
 
-local function buildStation(parent: Instance): CFrame
-	local B = Config.Base
-	local width = W * CS + B.SidePadding * 2
-	local half = width / 2
-	local mazeHalf = W * CS / 2
-	local folder = Instance.new("Folder")
-	folder.Name = "FireStation"
-	folder.Parent = parent
-
-	part(
-		folder,
-		"Floor",
-		Vector3.new(width, 1, B.Depth),
-		CFrame.new(0, FLOOR_TOP - 0.5, -B.Depth / 2),
-		Color3.fromRGB(165, 60, 55)
-	)
-	-- Fences
-	local h = WH
-	part(folder, "Fence", Vector3.new(width, h, WT), CFrame.new(0, h / 2, -B.Depth), WALL_COLOR)
-	part(folder, "Fence", Vector3.new(WT, h, B.Depth), CFrame.new(-half, h / 2, -B.Depth / 2), WALL_COLOR)
-	part(folder, "Fence", Vector3.new(WT, h, B.Depth), CFrame.new(half, h / 2, -B.Depth / 2), WALL_COLOR)
-	local gap = half - mazeHalf
-	part(folder, "Fence", Vector3.new(gap, h, WT), CFrame.new(-mazeHalf - gap / 2, h / 2, 0), WALL_COLOR)
-	part(folder, "Fence", Vector3.new(gap, h, WT), CFrame.new(mazeHalf + gap / 2, h / 2, 0), WALL_COLOR)
-
-	local sign = part(folder, "Sign", Vector3.new(1, 1, 1), CFrame.new(0, 12, -B.Depth + 4), WALL_COLOR)
-	sign.Transparency = 1
-	sign.CanCollide = false
-	billboard(
-		sign,
-		"🚒 FIRE STATION\nBring rescued pets here!",
-		Color3.fromRGB(255, 230, 120),
-		UDim2.fromOffset(360, 110)
-	)
-
-	-- Our own spawn; any other SpawnLocation in the place is switched off.
-	for _, d in workspace:GetDescendants() do
-		if d:IsA("SpawnLocation") and d.Name ~= "StationSpawn" then
-			d.Enabled = false
+-- For every cell, the direction of the next step on the shortest way to the station.
+local function exitDirections(cells: { Cell }): { [Cell]: Dir }
+	local start = cells[index(ENTRANCE_X, 1)]
+	local toward: { [Cell]: Dir } = { [start] = "S" }
+	local queue = { start }
+	local head = 1
+	while head <= #queue do
+		local cell = queue[head]
+		head += 1
+		for _, d in DIRS do
+			local o = OFFSET[d]
+			local nx, ny = cell.x + o[1], cell.y + o[2]
+			if cell.open[d] and nx >= 1 and nx <= W and ny >= 1 and ny <= D then
+				local n = cells[index(nx, ny)]
+				if toward[n] == nil then
+					toward[n] = OPPOSITE[d]
+					table.insert(queue, n)
+				end
+			end
 		end
 	end
-	local spawnCf = CFrame.new(0, FLOOR_TOP + 0.5, -B.Depth * 0.6)
-	local existing = workspace:FindFirstChild("StationSpawn")
-	if not existing then
-		local spawn = Instance.new("SpawnLocation")
-		spawn.Name = "StationSpawn"
-		spawn.Anchored = true
-		spawn.Size = Vector3.new(12, 1, 12)
-		spawn.CFrame = spawnCf
-		spawn.Neutral = true
-		spawn.Duration = 0
-		spawn.Color = Color3.fromRGB(255, 200, 60)
-		spawn.Material = Enum.Material.Neon
-		spawn.Transparency = 0.6
-		spawn.CanCollide = false
-		spawn.Parent = workspace
-	end
-	return spawnCf + Vector3.new(0, 3, 0)
+	return toward
 end
 
 local function buildFireCore(parent: Instance)
@@ -380,38 +426,75 @@ local function buildFireCore(parent: Instance)
 	local core = part(
 		parent,
 		"FireCore",
-		Vector3.new(W * CS, 2, 16),
-		CFrame.new(0, FLOOR_TOP, zMax + 10),
-		Color3.fromRGB(255, 110, 30)
+		Vector3.new(W * CS + 8, 2, 24),
+		CFrame.new(0, FLOOR_TOP, zMax + 12),
+		Color3.fromRGB(255, 110, 30),
+		Enum.Material.CrackedLava
 	)
-	core.Material = Enum.Material.Neon
+	local glow = Instance.new("PointLight")
+	glow.Color = Color3.fromRGB(255, 120, 40)
+	glow.Range = 60
+	glow.Brightness = 3
+	glow.Parent = core
+	local embers = Instance.new("ParticleEmitter")
+	embers.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	embers.Color = ColorSequence.new(Color3.fromRGB(255, 200, 80), Color3.fromRGB(255, 70, 20))
+	embers.LightEmission = 1
+	embers.Size = NumberSequence.new(0.5, 0)
+	embers.Lifetime = NumberRange.new(3, 5)
+	embers.Speed = NumberRange.new(6, 12)
+	embers.SpreadAngle = Vector2.new(35, 35)
+	embers.EmissionDirection = Enum.NormalId.Top
+	embers.Acceleration = Vector3.new(0, 2, -4)
+	embers.Rate = 60
+	embers.Parent = core
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	smoke.Color = ColorSequence.new(Color3.fromRGB(50, 45, 45))
+	smoke.Size = NumberSequence.new(10, 24)
+	smoke.Transparency = NumberSequence.new(0.4, 1)
+	smoke.Lifetime = NumberRange.new(5, 8)
+	smoke.Speed = NumberRange.new(4, 8)
+	smoke.EmissionDirection = Enum.NormalId.Top
+	smoke.Rate = 8
+	smoke.Parent = core
 	for i = 1, W do
 		local position = cellCenter(i, D) + Vector3.new(0, 2, CS / 2 + 10)
 		local anchor = part(parent, "CoreFlame", Vector3.new(1, 1, 1), CFrame.new(position), Color3.new())
 		anchor.Transparency = 1
 		anchor.CanCollide = false
 		local fire = Instance.new("Fire")
-		fire.Size = 18
-		fire.Heat = 20
+		fire.Size = 22
+		fire.Heat = 22
 		fire.Parent = anchor
 	end
+	-- A glowing wall behind the fire so the fire core reads from far away.
+	local backdrop = part(
+		parent,
+		"FireGlow",
+		Vector3.new(W * CS + 8, 30, 1),
+		CFrame.new(0, 15, zMax + 24),
+		Color3.fromRGB(255, 90, 20),
+		Enum.Material.Neon
+	)
+	backdrop.Transparency = 0.35
+	backdrop.CanCollide = false
 end
 
-local function build(cells: { Cell }): Maze
+local function build(cells: { Cell }, theme: Themes.Theme): Maze
 	local model = Instance.new("Model")
 	model.Name = "Maze"
-	local floors = Instance.new("Folder")
-	floors.Name = "Floors"
-	floors.Parent = model
-	local walls = Instance.new("Folder")
-	walls.Name = "Walls"
-	walls.Parent = model
-	local doorsFolder = Instance.new("Folder")
-	doorsFolder.Name = "Doors"
-	doorsFolder.Parent = model
-	local props = Instance.new("Folder")
-	props.Name = "Props"
-	props.Parent = model
+	local function folder(name: string): Folder
+		local f = Instance.new("Folder")
+		f.Name = name
+		f.Parent = model
+		return f
+	end
+	local floors = folder("Floors")
+	local walls = folder("Walls")
+	local doorsFolder = folder("Doors")
+	local props = folder("Props")
+	local decor = folder("Decor")
 
 	-- Decide which edges get doors.
 	local edgeDoors: { [string]: EdgeDoor } = {}
@@ -458,43 +541,69 @@ local function build(cells: { Cell }): Maze
 		end
 	end
 
+	local function styleAt(y: number): WallStyle
+		local scorch = depthOf(y) ^ 2 * 0.65
+		return {
+			color = theme.wallColor:Lerp(SCORCHED, scorch),
+			material = theme.wallMaterial,
+			trim = theme.trimColor:Lerp(SCORCHED, scorch),
+		}
+	end
+
+	local toward = exitDirections(cells)
+	local start = cells[index(ENTRANCE_X, 1)]
+	local TC = Config.Themes
+
 	for _, cell in cells do
 		local c = cellCenter(cell.x, cell.y)
-		local depth = (cell.y - 1) / math.max(D - 1, 1)
+		local depth = depthOf(cell.y)
+		local style = styleAt(cell.y)
 
 		-- Floor
 		local floorCf = CFrame.new(c.X, FLOOR_TOP - 0.5, c.Z)
 		if not kitPiece("Floor", floorCf, floors) then
-			local color = if cell.kind == "Shelter" then SHELTER_FLOOR else NEAR_FLOOR:Lerp(FAR_FLOOR, depth)
-			part(floors, "Floor", Vector3.new(CS, 1, CS), floorCf, color)
+			local color = if cell.kind == "Shelter"
+				then theme.shelterFloor
+				else theme.floorNear:Lerp(theme.floorFar, depth)
+			local material = if cell.kind == "Shelter" then Enum.Material.Carpet else theme.floorMaterial
+			part(floors, "Floor", Vector3.new(CS, 1, CS), floorCf, color, material)
 		end
 
 		-- North edge (or the outer north wall)
 		local northCenter = Vector3.new(c.X, FLOOR_TOP, cell.y * CS)
 		local nKind = edgeDoors[edgeKey(cell.x, cell.y, "N")]
 		local north = cell.y < D and cells[index(cell.x, cell.y + 1)] or nil
-		local nDoor = buildEdge(if nKind then doorsFolder else walls, northCenter, false, cell.open.N, nKind)
+		local nDoor = buildEdge(if nKind then doorsFolder else walls, northCenter, false, cell.open.N, nKind, style)
 		track(nDoor, nKind, cell, north)
 
 		-- East edge (or the outer east wall)
 		local eastCenter = Vector3.new(c.X + CS / 2, FLOOR_TOP, c.Z)
 		local eKind = edgeDoors[edgeKey(cell.x, cell.y, "E")]
 		local east = cell.x < W and cells[index(cell.x + 1, cell.y)] or nil
-		local eDoor = buildEdge(if eKind then doorsFolder else walls, eastCenter, true, cell.open.E, eKind)
+		local eDoor = buildEdge(if eKind then doorsFolder else walls, eastCenter, true, cell.open.E, eKind, style)
 		track(eDoor, eKind, cell, east)
 
 		-- Outer walls on the west and south sides
 		if cell.x == 1 then
-			buildEdge(walls, Vector3.new(c.X - CS / 2, FLOOR_TOP, c.Z), true, false, nil)
+			buildEdge(walls, Vector3.new(c.X - CS / 2, FLOOR_TOP, c.Z), true, false, nil, style)
 		end
 		if cell.y == 1 then
-			buildEdge(walls, Vector3.new(c.X, FLOOR_TOP, 0), false, cell.open.S, nil)
+			buildEdge(walls, Vector3.new(c.X, FLOOR_TOP, 0), false, cell.open.S, nil, style)
 		end
+
+		-- Closed sides are free wall space for furniture and lamps.
+		local closed: { Dir } = {}
+		for _, d in DIRS do
+			if not cell.open[d] then
+				table.insert(closed, d)
+			end
+		end
+		shuffle(closed)
 
 		-- Special rooms
 		if cell.kind == "Shelter" then
 			local anchor = part(
-				props,
+				decor,
 				"ShelterSign",
 				Vector3.new(1, 1, 1),
 				CFrame.new(c + Vector3.new(0, WH + 3, 0)),
@@ -504,18 +613,23 @@ local function build(cells: { Cell }): Maze
 			anchor.CanCollide = false
 			anchor.CanQuery = false
 			billboard(anchor, "🛡️ SHELTER", Color3.fromRGB(120, 255, 140), UDim2.fromOffset(200, 50))
+			local light = Instance.new("PointLight")
+			light.Color = Color3.fromRGB(120, 255, 160)
+			light.Range = 16
+			light.Brightness = 1
+			light.Parent = anchor
 		elseif cell.kind == "Elevator" then
 			local opening = onlyOpening(cell) or "S"
 			local back = WORLD_DIR[OPPOSITE[opening]]
 			local pos = c + back * (CS / 2 - WT / 2 - 1.6) + Vector3.new(0, 5.6, 0)
 			local box = part(
-				props,
+				decor,
 				"Elevator",
 				Vector3.new(9, 11, 3),
 				CFrame.lookAt(pos, Vector3.new(c.X, pos.Y, c.Z)),
-				Color3.fromRGB(150, 155, 165)
+				Color3.fromRGB(150, 155, 165),
+				Enum.Material.Metal
 			)
-			box.Material = Enum.Material.Metal
 			local gui = Instance.new("SurfaceGui")
 			gui.Face = Enum.NormalId.Front
 			gui.LightInfluence = 0
@@ -531,15 +645,48 @@ local function build(cells: { Cell }): Maze
 			table.insert(elevatorButtons, box)
 		else
 			table.insert(normalCells, cell)
+			-- Furniture against one closed wall (never in the entrance room).
+			if cell ~= start and #closed > 0 and math.random() < TC.PropChance then
+				local side = table.remove(closed, 1) :: Dir
+				MazeProps.Build(theme.props[math.random(1, #theme.props)], props, wallAnchor(cell, side))
+			end
+		end
+
+		-- Lamps on a checkerboard of rooms; deep ones flicker.
+		if (cell.x + cell.y) % TC.LampEvery == 0 and #closed > 0 then
+			MazeProps.Lamp(decor, wallAnchor(cell, closed[1]), theme.lampColor, depth >= TC.FlickerFromDepth)
+		end
+
+		-- EXIT signs at crossroads, above the doorway that leads toward the station.
+		local exitDir = toward[cell]
+		if exitDir and (cell == start or (openCount(cell) >= 3 and math.random() < TC.ExitSignChance)) then
+			local dir = WORLD_DIR[exitDir]
+			local p = c + dir * (CS / 2 - WT / 2 - 0.25) + Vector3.new(0, DH + (WH - DH) / 2, 0)
+			MazeProps.ExitSign(decor, CFrame.lookAt(p, p - dir))
 		end
 	end
 
-	local spawnCFrame = buildStation(model)
-	buildFireCore(props)
+	local spawnCFrame = Station.Build(model, {
+		width = W * CS + Config.Base.SidePadding * 2,
+		depth = Config.Base.Depth,
+		mazeHalf = W * CS / 2,
+		wallHeight = WH,
+		wallThickness = WT,
+		floorTop = FLOOR_TOP,
+	})
+	buildFireCore(decor)
+	City.Build(model, theme, {
+		mazeHalf = W * CS / 2,
+		zMax = D * CS,
+		wallHeight = WH,
+		wallThickness = WT,
+		streetHalf = W * CS / 2 + Config.Base.SidePadding,
+	})
 	model.Parent = workspace
 
 	return {
 		model = model,
+		theme = theme,
 		cells = cells,
 		normalCells = normalCells,
 		passageDoors = passageDoors,
@@ -554,9 +701,13 @@ end
 
 -- Public API -----------------------------------------------------------------------------------
 
-function MazeService.Build(): Maze
+-- Builds a new maze in the given theme (defaults to the first theme in Config.Themes.Order).
+function MazeService.Build(theme: Themes.Theme?): Maze
 	MazeService.Destroy()
-	local maze = build(generate())
+	local chosen = theme or Themes[Config.Themes.Order[1]]
+	local maze = build(generate(), chosen)
+	Atmosphere.Apply(chosen)
+	workspace:SetAttribute("ThemeName", `{chosen.icon} {chosen.name}`)
 	current = maze
 	return maze
 end
@@ -578,7 +729,7 @@ end
 
 -- 0 = next to the station, 1 = next to the fire core.
 function MazeService.Depth(cell: Cell): number
-	return (cell.y - 1) / math.max(D - 1, 1)
+	return depthOf(cell.y)
 end
 
 function MazeService.CellAt(position: Vector3): Cell?
