@@ -606,7 +606,7 @@ local function build(cells: { Cell }, theme: Themes.Theme): Maze
 				decor,
 				"ShelterSign",
 				Vector3.new(1, 1, 1),
-				CFrame.new(c + Vector3.new(0, WH + 3, 0)),
+				CFrame.new(c + Vector3.new(0, WH - 2.5, 0)), -- inside the room, under the roof
 				Color3.new()
 			)
 			anchor.Transparency = 1
@@ -675,6 +675,19 @@ local function build(cells: { Cell }, theme: Themes.Theme): Maze
 		floorTop = FLOOR_TOP,
 	})
 	buildFireCore(decor)
+	if M.Roof then
+		-- One slab over the whole maze, sitting just below the wall tops so no gaps show.
+		-- CastShadow off: daylight still lights the rooms; the camera stays "indoors".
+		local roof = part(
+			model,
+			"Roof",
+			Vector3.new(W * CS + WT * 2, 1, D * CS + WT * 2),
+			CFrame.new(0, WH + 0.4, D * CS / 2),
+			theme.wallColor:Lerp(Color3.fromRGB(255, 255, 255), 0.35),
+			theme.wallMaterial
+		)
+		roof.CastShadow = false
+	end
 	City.Build(model, theme, {
 		mazeHalf = W * CS / 2,
 		zMax = D * CS,

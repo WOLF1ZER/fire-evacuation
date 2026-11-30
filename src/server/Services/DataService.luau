@@ -4,6 +4,7 @@
 -- Game Settings > Security > Enable Studio Access to API Services.
 
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -13,6 +14,8 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 
 local STORE_NAME = "PlayerData_v2"
+local TOP_STORE_NAME = "TopRescued_v1"
+local TOP_REFRESH_SECONDS = 60
 local AUTOSAVE_SECONDS = 120
 
 export type Profile = {
@@ -21,6 +24,8 @@ export type Profile = {
 	pets: { [string]: number },
 	lessons: { [string]: boolean },
 	rescued: number,
+	firesOut: number, -- small fires put out with the extinguisher
+	survived: number, -- waves that reached you and you stayed safe
 }
 
 local DataService = {}
@@ -29,6 +34,7 @@ local DataService = {}
 DataService.ProfileLoaded = Signal.new()
 
 local store: DataStore? = nil
+local topStore: OrderedDataStore? = nil
 local profiles: { [Player]: Profile } = {}
 local canSave: { [Player]: boolean } = {}
 
@@ -39,6 +45,8 @@ local function defaultProfile(): Profile
 		pets = {},
 		lessons = {},
 		rescued = 0,
+		firesOut = 0,
+		survived = 0,
 	}
 end
 
@@ -74,15 +82,25 @@ local function sync(player: Player, full: boolean)
 	end
 	player:SetAttribute("Coins", profile.coins)
 	player:SetAttribute("Income", income(profile))
+	-- leaderstats feed our own leaderboard (LeaderboardController); everyone can see them.
 	local stats = player:FindFirstChild("leaderstats")
 	if stats then
-		local coins = stats:FindFirstChild("Coins")
-		local rescued = stats:FindFirstChild("Rescued")
-		if coins and coins:IsA("IntValue") then
-			coins.Value = math.floor(profile.coins)
+		local cards = 0
+		for _ in profile.lessons do
+			cards += 1
 		end
-		if rescued and rescued:IsA("IntValue") then
-			rescued.Value = profile.rescued
+		local values: { [string]: number } = {
+			Coins = math.floor(profile.coins),
+			Rescued = profile.rescued,
+			Fires = profile.firesOut,
+			Survived = profile.survived,
+			Cards = cards,
+		}
+		for name, value in values do
+			local v = stats:FindFirstChild(name)
+			if v and v:IsA("IntValue") and v.Value ~= value then
+				v.Value = value
+			end
 		end
 	end
 	if full then
@@ -104,6 +122,8 @@ local function load(player: Player)
 					local data = result :: any
 					profile.coins = tonumber(data.coins) or 0
 					profile.rescued = tonumber(data.rescued) or 0
+					profile.firesOut = tonumber(data.firesOut) or 0
+					profile.survived = tonumber(data.survived) or 0
 					if typeof(data.upgrades) == "table" then
 						for id, level in data.upgrades do
 							profile.upgrades[id] = tonumber(level) or 0
@@ -140,9 +160,11 @@ local function load(player: Player)
 	local coins = Instance.new("IntValue")
 	coins.Name = "Coins"
 	coins.Parent = stats
-	local rescued = Instance.new("IntValue")
-	rescued.Name = "Rescued"
-	rescued.Parent = stats
+	for _, name in { "Rescued", "Fires", "Survived", "Cards" } do
+		local v = Instance.new("IntValue")
+		v.Name = name
+		v.Parent = stats
+	end
 	stats.Parent = player
 
 	sync(player, true)
@@ -162,6 +184,48 @@ local function save(player: Player)
 	if not ok then
 		warn(`[DataService] Save failed for {player.Name}: {err}`)
 	end
+	-- All-time leaderboard (pets rescued)
+	local ordered = topStore
+	if ordered then
+		local okTop, errTop = pcall(function()
+			ordered:SetAsync(tostring(player.UserId), profile.rescued)
+		end)
+		if not okTop then
+			warn(`[DataService] Leaderboard save failed: {errTop}`)
+		end
+	end
+end
+
+-- Reads the all-time top 10 and shares it with clients as a JSON attribute on
+-- ReplicatedStorage ("TopRescued": [{ userId, name, value }]).
+local nameCache: { [number]: string } = {}
+local function publishTop()
+	local ordered = topStore
+	if not ordered then
+		return
+	end
+	local ok, page = pcall(function()
+		return ordered:GetSortedAsync(false, 10):GetCurrentPage()
+	end)
+	if not ok then
+		warn(`[DataService] Leaderboard read failed: {page}`)
+		return
+	end
+	local list = {}
+	for _, entry in page :: { any } do
+		local userId = tonumber(entry.key) or 0
+		local name = nameCache[userId]
+		if not name then
+			local okName, result = pcall(function()
+				return Players:GetNameFromUserIdAsync(userId)
+			end)
+			local resolved: string = if okName and typeof(result) == "string" then result else `Player {userId}`
+			nameCache[userId] = resolved
+			name = resolved
+		end
+		table.insert(list, { userId = userId, name = name, value = entry.value })
+	end
+	ReplicatedStorage:SetAttribute("TopRescued", HttpService:JSONEncode(list))
 end
 
 function DataService.Get(player: Player): Profile?
@@ -213,6 +277,15 @@ function DataService.AddPet(player: Player, petId: string): boolean
 end
 
 -- Returns true if this lesson was just unlocked for the first time.
+-- Leaderboard counters (saved): "firesOut" or "survived".
+function DataService.AddStat(player: Player, stat: "firesOut" | "survived", amount: number)
+	local profile = profiles[player]
+	if profile then
+		profile[stat] += amount
+		sync(player, false)
+	end
+end
+
 function DataService.UnlockLesson(player: Player, kind: string): boolean
 	local profile = profiles[player]
 	if not profile or profile.lessons[kind] then
@@ -229,6 +302,12 @@ function DataService.Init()
 	end)
 	if ok then
 		store = result :: DataStore
+		local okTop, top = pcall(function()
+			return DataStoreService:GetOrderedDataStore(TOP_STORE_NAME)
+		end)
+		if okTop then
+			topStore = top
+		end
 	else
 		warn(`[DataService] DataStores unavailable, progress will not be saved: {result}`)
 	end
@@ -255,6 +334,13 @@ function DataService.Init()
 end
 
 function DataService.Start()
+	-- All-time leaderboard refresh
+	task.spawn(function()
+		while true do
+			publishTop()
+			task.wait(TOP_REFRESH_SECONDS)
+		end
+	end)
 	-- Rescued pets earn coins every second.
 	task.spawn(function()
 		while true do

@@ -149,6 +149,7 @@ local function runWave(wave: WaveTypes.WaveType, speedMultiplier: number): WaveD
 	-- Reward the right reaction (this is what unlocks the "good" Safety Cards).
 	for player, t in tracking do
 		if player.Parent and not t.caught then
+			DataService.AddStat(player, "survived", 1)
 			if t.sheltered then
 				SafetyEventService.Record(player, "ShelteredBehindDoor")
 			elseif wave.element == "Smoke" and t.crouched then
@@ -158,6 +159,9 @@ local function runWave(wave: WaveTypes.WaveType, speedMultiplier: number): WaveD
 	end
 	return result
 end
+
+local wavesInBuilding = 0
+local allRescued = false -- set by PetService when the last pet in this building is rescued
 
 local function rebuild()
 	broadcast({ phase = "Rebuild", waveNumber = waveNumber })
@@ -170,8 +174,19 @@ local function rebuild()
 	end
 	task.wait(0.5) -- let pets get dropped off first
 	local maze = buildMaze()
+	wavesInBuilding = 0
+	allRescued = false
 	noticeAll(`{maze.theme.icon} New building: {string.upper(maze.theme.name)}!`)
 	task.wait(1.5)
+end
+
+-- Every pet is out: celebrate, short countdown, then the next building.
+local function celebrateAndRebuild()
+	local delay = Config.Pets.AllRescuedDelaySeconds
+	noticeAll(`🎉 ALL PETS RESCUED! New building in {delay}s!`)
+	broadcast({ phase = "Rebuild", waveNumber = waveNumber, endsAt = workspace:GetServerTimeNow() + delay })
+	task.wait(delay)
+	rebuild()
 end
 
 local function cycle()
@@ -179,12 +194,20 @@ local function cycle()
 	InteractionService.RerollHotDoors()
 	HazardService.SpawnFlares()
 	local calm = math.random(Config.Waves.CalmMinSeconds, Config.Waves.CalmMaxSeconds)
-	broadcast({ phase = "Calm", waveNumber = waveNumber, endsAt = workspace:GetServerTimeNow() + calm })
-	task.wait(calm)
+	local calmEnds = workspace:GetServerTimeNow() + calm
+	broadcast({ phase = "Calm", waveNumber = waveNumber, endsAt = calmEnds })
+	while workspace:GetServerTimeNow() < calmEnds do
+		if allRescued then
+			celebrateAndRebuild()
+			return -- the next cycle starts calm in the new building
+		end
+		task.wait(0.25)
+	end
 
 	-- Warning: tell everyone what's coming and how to survive it.
 	local choice = director:Choose()
 	waveNumber += 1
+	wavesInBuilding += 1
 	broadcast({
 		phase = "Warning",
 		waveNumber = waveNumber,
@@ -195,12 +218,18 @@ local function cycle()
 
 	director:Report(runWave(choice.wave, choice.speedMultiplier))
 
-	if waveNumber % Config.Maze.RebuildEveryWaves == 0 then
+	-- New building when everything is rescued, or after enough waves (backup).
+	if allRescued then
+		celebrateAndRebuild()
+	elseif wavesInBuilding >= Config.Maze.RebuildEveryWaves then
 		rebuild()
 	end
 end
 
 function WaveService.Init()
+	PetService.AllRescued:Connect(function()
+		allRescued = true
+	end)
 	Remotes.RequestSync.OnServerEvent:Connect(function(player: Player)
 		Remotes.WaveState:FireClient(player, currentState)
 	end)

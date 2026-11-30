@@ -52,6 +52,11 @@ the element players fail at. The first 2 waves on a server are a fixed tutorial.
   and the Pet Index viewports), pets bob/look around and follow their carrier, sprint with
   stamina bar (Shift, server-owned "Stamina"/"Sprinting" attributes; Shift Lock is off),
   slide pose visible to everyone (root Motor6D override, `SlidePose.luau`). NOT playtested.
+- v0.5: each building has a fixed pet set (Config.Pets: base + per player, no respawn; caught
+  players' pets run back in); all rescued -> celebration + new building (WaveService), waves
+  per building as a backup. Leaderboard (Tab / 🏆): this server (leaderstats Rescued, Fires,
+  Survived, Cards) and all-time top 10 (OrderedDataStore "TopRescued_v1" -> ReplicatedStorage
+  attribute JSON). Roof over the maze (Config.Maze.Roof, CastShadow off). NOT playtested.
 - Best visuals need two Studio settings (not scriptable): Lighting.Technology = Future,
   MaterialService.Use2022Materials = true.
 - Walls/floors can still be swapped for real art via `ServerStorage.TileKit` overrides

@@ -21,6 +21,8 @@ Config.Maze = {
 	Elevators = 2,
 	-- Chance that a connection between two rooms gets a (possibly hot) door.
 	PassageDoorChance = 0.14,
+	-- A roof over the maze (the minimap shows the way). It casts no shadow, so rooms stay bright.
+	Roof = true,
 	-- Rebuild a brand new maze every N waves.
 	RebuildEveryWaves = 6,
 }
@@ -69,8 +71,12 @@ Config.Player = {
 
 -- Pets -----------------------------------------------------------------------------
 Config.Pets = {
-	MaxInMaze = 32,
-	RespawnDelaySeconds = 8,
+	-- Each building has a fixed set of trapped pets (no respawning). More players = more pets.
+	-- When the last one is rescued, the next building comes (see WaveService).
+	BasePerBuilding = 20,
+	PerPlayer = 4,
+	MaxPerBuilding = 60,
+	AllRescuedDelaySeconds = 6, -- countdown before the new building
 	-- Coins paid right away for each pet brought back = its income x this.
 	DepositBonusMultiplier = 15,
 }

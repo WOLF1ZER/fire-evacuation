@@ -8,6 +8,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local PetModels = require(ReplicatedStorage.Shared.PetModels)
 local Pets = require(ReplicatedStorage.Shared.Pets)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 local PlayerState = require(script.Parent.Parent.PlayerState)
 local DataService = require(script.Parent.DataService)
@@ -60,13 +61,21 @@ local function petPart(parent: Instance, shape: Enum.PartType, size: Vector3, cf
 	return p
 end
 
-local function spawnOne()
+-- Fires when the last pet in this building was rescued (WaveService starts a new building).
+PetService.AllRescued = Signal.new()
+
+local function publishLeft()
+	workspace:SetAttribute("PetsLeft", alive)
+end
+
+-- `forcedId`: respawn a specific pet (one that a caught player dropped).
+local function spawnOne(forcedId: string?)
 	local maze = MazeService.Get()
 	if not maze or #maze.normalCells == 0 then
 		return
 	end
 	local cell = maze.normalCells[math.random(1, #maze.normalCells)]
-	local def = Pets.RollForDepth(MazeService.Depth(cell))
+	local def = (forcedId and Pets.ById[forcedId]) or Pets.RollForDepth(MazeService.Depth(cell))
 	local color = Pets.RarityColors[def.rarity]
 	local position = MazeService.CellCenter(cell) + Vector3.new(math.random(-6, 6), 1.4, math.random(-6, 6))
 
@@ -156,20 +165,20 @@ local function spawnOne()
 		Remotes.Effect:FireAllClients("Rescue", body.Position, color, def.emoji)
 		pet:Destroy()
 		alive -= 1
+		publishLeft()
 		Remotes.SafetyTip:FireClient(
 			player,
 			`{def.emoji} Rescued a {def.rarity} {def.name}! Bring it to the station.`,
 			true
 		)
-		task.delay(Config.Pets.RespawnDelaySeconds, function()
-			if generation == myGeneration then
-				spawnOne()
-			end
-		end)
+		if alive <= 0 and generation == myGeneration then
+			PetService.AllRescued:Fire()
+		end
 	end)
 
 	pet.Parent = getFolder()
 	alive += 1
+	publishLeft()
 end
 
 function PetService.Reset()
@@ -179,17 +188,24 @@ function PetService.Reset()
 		folder = nil
 	end
 	alive = 0
-	for _ = 1, Config.Pets.MaxInMaze do
+	local P = Config.Pets
+	local count = math.min(P.MaxPerBuilding, P.BasePerBuilding + P.PerPlayer * #Players:GetPlayers())
+	workspace:SetAttribute("PetsTotal", count)
+	for _ = 1, count do
 		spawnOne()
 	end
+	publishLeft()
 end
 
--- Lost when caught: the pets run back into the building.
--- (Every rescue already scheduled a replacement pet, so nothing to respawn here.)
+-- Lost when caught: the pets run back into the building (so it can still be cleared).
 function PetService.DropCarried(player: Player)
 	local state = PlayerState.Get(player)
+	local dropped = table.clone(state.carrying)
 	table.clear(state.carrying)
 	setCarrying(player)
+	for _, petId in dropped do
+		spawnOne(petId)
+	end
 end
 
 local function deposit(player: Player)

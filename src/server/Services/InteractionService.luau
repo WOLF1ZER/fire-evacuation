@@ -328,6 +328,7 @@ local function giveExtinguisher(player: Player)
 		local result = HazardService.Extinguish(root.Position, root.CFrame.LookVector)
 		if result == "extinguished" then
 			SafetyEventService.Record(player, "ExtinguishedSmallFire")
+			DataService.AddStat(player, "firesOut", 1)
 		elseif result == "tooBig" then
 			SafetyEventService.Record(player, "FoughtLargeFire")
 		end

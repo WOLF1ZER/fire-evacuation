@@ -37,6 +37,8 @@ local function bannerText(): (string, Color3)
 	elseif state.phase == "Wave" and wave then
 		local action = if wave.element == "Smoke" then "CROUCH (C)!" else "SHELTER + CLOSE THE DOOR!"
 		return `{wave.icon} {wave.name} is passing: {action}`, UI.Danger
+	elseif state.phase == "Rebuild" and state.endsAt and remaining() > 0 then
+		return `🎉 All pets rescued! New building in {remaining()}s`, UI.Gold
 	elseif state.phase == "Rebuild" then
 		return "🏗️ The building is changing...", UI.Bad
 	end
@@ -217,10 +219,17 @@ function HUDController.Start()
 	themePad.Parent = themePill
 	local function refreshTheme()
 		local name = workspace:GetAttribute("ThemeName")
-		themePill.Text = if typeof(name) == "string" then name else ""
+		local left = workspace:GetAttribute("PetsLeft")
+		local total = workspace:GetAttribute("PetsTotal")
+		local pets = if typeof(left) == "number" and typeof(total) == "number"
+			then `  •  🐾 {left}/{total} left`
+			else ""
+		themePill.Text = if typeof(name) == "string" then name .. pets else ""
 		themePill.Visible = themePill.Text ~= ""
 	end
-	workspace:GetAttributeChangedSignal("ThemeName"):Connect(refreshTheme)
+	for _, attr in { "ThemeName", "PetsLeft", "PetsTotal" } do
+		workspace:GetAttributeChangedSignal(attr):Connect(refreshTheme)
+	end
 	refreshTheme()
 
 	local lastCoins = (player:GetAttribute("Coins") :: number?) or 0
