@@ -46,7 +46,8 @@ the element players fail at. The first 2 waves on a server are a fixed tutorial.
   Playtested once by the owner: runs.
 - v0.4: minimap top-left (rounded square, ClipsDescendants; CanvasGroup circle masks are
   unreliable), click/M opens a full-screen map with legend; no pet dots on maps by request;
-  HP bar = 100 - Exposure (Roblox health bar hidden) (player-centred, M = zoom, wave band + off-map arrow + status
+  HP bar = 100 - Exposure (Roblox health bar hidden). HUD: map top-left, banner + tips in the
+  middle, HP + coin/income/backpack chips in a right column (Roblox player list hidden) (player-centred, M = zoom, wave band + off-map arrow + status
   pill; Roblox chat moved to bottom-right, menu buttons in a row under the map), 3D pet models per species (`PetModels.luau`, used by server, followers
   and the Pet Index viewports), pets bob/look around and follow their carrier, sprint with
   stamina bar (Shift, server-owned "Stamina"/"Sprinting" attributes; Shift Lock is off),

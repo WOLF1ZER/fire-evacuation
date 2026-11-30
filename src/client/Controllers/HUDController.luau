@@ -18,6 +18,7 @@ local player = Players.LocalPlayer
 
 -- Must match MinimapController (map in the top-left corner).
 local MAP_LEFT, MAP_SIZE = 12, 190
+local RIGHT_WIDTH = 240 -- right column (HP + stats)
 
 local HUDController = {}
 
@@ -121,14 +122,42 @@ function HUDController.Start()
 	topLayout.Parent = top
 	local topScale = Instance.new("UIScale")
 	topScale.Parent = top
+	-- Right column, top-aligned with the map: HP, coins, income, backpack, building name.
+	local right = Instance.new("Frame")
+	right.Name = "RightColumn"
+	right.BackgroundTransparency = 1
+	right.AnchorPoint = Vector2.new(1, 0)
+	right.Size = UDim2.fromOffset(RIGHT_WIDTH, 260)
+	right.Parent = gui
+	local rightLayout = Instance.new("UIListLayout")
+	rightLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	rightLayout.Padding = UDim.new(0, 8)
+	rightLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	rightLayout.Parent = right
+	local rightScale = Instance.new("UIScale")
+	rightScale.Parent = right
+	-- Roblox's player list sits in the top-right corner too; our HUD already shows coins.
+	task.spawn(function()
+		for _ = 1, 10 do
+			if pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.PlayerList, false) then
+				break
+			end
+			task.wait(0.5)
+		end
+	end)
+
+	-- The middle column (banner + tips) fills the space between the map and the right column.
 	local function placeTop()
 		local camera = workspace.CurrentCamera
 		local viewport = if camera then camera.ViewportSize else Vector2.new(1280, 800)
 		local s = math.clamp(viewport.Y / 820, 0.6, 1)
 		local left = MAP_LEFT + MAP_SIZE * s + 14
+		local rightEdge = viewport.X - 12 - RIGHT_WIDTH * s - 14
 		topScale.Scale = s
 		top.Position = UDim2.fromOffset(left, 6)
-		top.Size = UDim2.fromOffset(math.max(viewport.X - left - 14, 200) / s, 420)
+		top.Size = UDim2.fromOffset(math.max(rightEdge - left, 160) / s, 420)
+		rightScale.Scale = s
+		right.Position = UDim2.new(1, -12, 0, 6)
 	end
 	if workspace.CurrentCamera then
 		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(placeTop)
@@ -156,14 +185,14 @@ function HUDController.Start()
 	-- Coins / income / backpack chips ----------------------------------------------------------
 	local stats = Instance.new("Frame")
 	stats.BackgroundTransparency = 1
-	stats.Size = UDim2.new(1, 0, 0, 30)
+	stats.Size = UDim2.new(1, 0, 0, 3 * 30 + 2 * 6)
 	stats.LayoutOrder = 2
-	stats.Parent = top
+	stats.Parent = right
 	local statsLayout = Instance.new("UIListLayout")
-	statsLayout.FillDirection = Enum.FillDirection.Horizontal
-	statsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	statsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	statsLayout.Padding = UDim.new(0, 8)
+	statsLayout.FillDirection = Enum.FillDirection.Vertical
+	statsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	statsLayout.VerticalAlignment = Enum.VerticalAlignment.Top
+	statsLayout.Padding = UDim.new(0, 6)
 	statsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	statsLayout.Parent = stats
 	local coinsPill, coinsLabel = chip(stats, "💰", UI.Gold, 1)
@@ -174,13 +203,13 @@ function HUDController.Start()
 	local themePill = Instance.new("TextLabel")
 	themePill.AutomaticSize = Enum.AutomaticSize.X
 	themePill.Size = UDim2.fromOffset(0, 20)
-	themePill.LayoutOrder = 4
+	themePill.LayoutOrder = 3
 	themePill.BackgroundColor3 = CHIP_BG
 	themePill.BackgroundTransparency = 0.45
 	themePill.Font = UI.Font
 	themePill.TextSize = 14
 	themePill.TextColor3 = Color3.fromRGB(200, 205, 220)
-	themePill.Parent = top
+	themePill.Parent = right
 	UI.Round(themePill)
 	local themePad = Instance.new("UIPadding")
 	themePad.PaddingLeft = UDim.new(0, 10)
@@ -233,8 +262,8 @@ function HUDController.Start()
 	local hpRow = Instance.new("Frame")
 	hpRow.BackgroundTransparency = 1
 	hpRow.Size = UDim2.fromOffset(230, 26)
-	hpRow.LayoutOrder = 3
-	hpRow.Parent = top
+	hpRow.LayoutOrder = 1
+	hpRow.Parent = right
 	local heart = iconBubble(hpRow, "❤️", Color3.fromRGB(255, 90, 110), 26)
 	heart.ZIndex = 4
 	local heartScale = UI.Scale(heart)
@@ -416,7 +445,7 @@ function HUDController.Start()
 	local toasts = Instance.new("Frame")
 	toasts.BackgroundTransparency = 1
 	toasts.Size = UDim2.new(1, 0, 0, 170)
-	toasts.LayoutOrder = 5
+	toasts.LayoutOrder = 2
 	toasts.Parent = top
 	local toastCap = Instance.new("UISizeConstraint")
 	toastCap.MaxSize = Vector2.new(440, 170)
