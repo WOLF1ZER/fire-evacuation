@@ -244,12 +244,9 @@ function LeaderboardController.Start()
 	panel = UI.Panel(gui, "LeaderboardPanel")
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.Position = UDim2.fromScale(0.5, 0.53)
-	panel.Size = UDim2.fromScale(0.55, 0.72)
+
 	panel.Visible = false
-	local limit = Instance.new("UISizeConstraint")
-	limit.MaxSize = Vector2.new(720, 560)
-	limit.MinSize = Vector2.new(330, 280)
-	limit.Parent = panel
+	UI.ResponsiveWindow(panel, Vector2.new(720, 560))
 
 	local header = Instance.new("Frame")
 	header.Size = UDim2.new(1, 0, 0, 66)
@@ -293,8 +290,9 @@ function LeaderboardController.Start()
 	list = Instance.new("ScrollingFrame")
 	list.BackgroundTransparency = 1
 	list.BorderSizePixel = 0
-	list.Position = UDim2.fromOffset(8, 122)
-	list.Size = UDim2.new(1, -16, 1, -132)
+	list.Position = UDim2.fromOffset(12, 122)
+	list.Size = UDim2.new(1, -24, 1, -134)
+	list.VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar
 	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	list.CanvasSize = UDim2.new()
 	list.ScrollBarThickness = 6

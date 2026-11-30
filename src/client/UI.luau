@@ -52,6 +52,20 @@ function UI.ButtonScale(): number
 	return math.clamp(height / 600, 0.8, 1)
 end
 
+-- Sizes a popup window for the screen: almost full-screen on phones / small windows,
+-- a centred window (capped at maxSize) on bigger screens.
+function UI.ResponsiveWindow(window: GuiObject, maxSize: Vector2)
+	local limit = Instance.new("UISizeConstraint")
+	limit.MaxSize = maxSize
+	limit.Parent = window
+	UI.OnResize(function()
+		local camera = workspace.CurrentCamera
+		local viewport = if camera then camera.ViewportSize else Vector2.new(1280, 800)
+		local small = viewport.X < 900 or viewport.Y < 560
+		window.Size = if small then UDim2.fromScale(0.92, 0.9) else UDim2.fromScale(0.55, 0.72)
+	end)
+end
+
 -- Calls `fn` now and whenever the screen size changes.
 function UI.OnResize(fn: () -> ())
 	fn()

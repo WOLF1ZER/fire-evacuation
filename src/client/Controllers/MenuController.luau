@@ -95,7 +95,7 @@ end
 
 local function card(height: number, accent: Color3, order: number): Frame
 	local f = Instance.new("Frame")
-	f.Size = UDim2.new(1, -12, 0, height)
+	f.Size = UDim2.new(1, -6, 0, height)
 	f.BackgroundColor3 = UI.White
 	f.LayoutOrder = order
 	f.Parent = list
@@ -257,7 +257,7 @@ local function drawSafety()
 	useList()
 	local number = (player:GetAttribute("EmergencyNumber") :: string?) or "112"
 	local alert = Instance.new("Frame")
-	alert.Size = UDim2.new(1, -12, 0, 64)
+	alert.Size = UDim2.new(1, -6, 0, 64)
 	alert.BackgroundColor3 = UI.White
 	alert.LayoutOrder = 0
 	alert.Parent = list
@@ -427,12 +427,9 @@ function MenuController.Start()
 	panel = UI.Panel(gui, "MenuPanel")
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.Position = UDim2.fromScale(0.5, 0.55)
-	panel.Size = UDim2.fromScale(0.55, 0.72)
+
 	panel.Visible = false
-	local limit = Instance.new("UISizeConstraint")
-	limit.MaxSize = Vector2.new(780, 580)
-	limit.MinSize = Vector2.new(320, 300)
-	limit.Parent = panel
+	UI.ResponsiveWindow(panel, Vector2.new(780, 580))
 
 	header = Instance.new("Frame")
 	header.Size = UDim2.new(1, 0, 0, 70)
@@ -477,8 +474,9 @@ function MenuController.Start()
 	list = Instance.new("ScrollingFrame")
 	list.BackgroundTransparency = 1
 	list.BorderSizePixel = 0
-	list.Position = UDim2.fromOffset(8, 130)
-	list.Size = UDim2.new(1, -16, 1, -140)
+	list.Position = UDim2.fromOffset(12, 130)
+	list.Size = UDim2.new(1, -24, 1, -142)
+	list.VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar -- the bar gets its own space
 	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	list.CanvasSize = UDim2.new()
 	list.ScrollBarThickness = 6
