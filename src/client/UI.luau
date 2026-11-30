@@ -218,15 +218,22 @@ function UI.Button(parent: Instance, text: string, color: Color3, size: UDim2): 
 	b.BackgroundColor3 = UI.White
 	b.BorderSizePixel = 0
 	b.AutoButtonColor = false
-	b.Font = UI.Font
-	b.TextScaled = true
-	b.TextColor3 = UI.White
-	b.TextStrokeTransparency = 0.5
-	b.Text = text
+	b.Text = "" -- text lives in a child label: a button's UIGradient would tint its own text
 	b.Parent = parent
+	local label = Instance.new("TextLabel")
+	label.Name = "Label"
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Font = UI.Font
+	label.TextScaled = true
+	label.TextColor3 = UI.White
+	label.TextStrokeTransparency = 0.5
+	label.Text = text
+	label.ZIndex = b.ZIndex
+	label.Parent = b
 	local limit = Instance.new("UITextSizeConstraint")
 	limit.MaxTextSize = 30
-	limit.Parent = b
+	limit.Parent = label
 	local pad = Instance.new("UIPadding")
 	pad.PaddingTop = UDim.new(0, 4)
 	pad.PaddingBottom = UDim.new(0, 4)
@@ -237,6 +244,14 @@ function UI.Button(parent: Instance, text: string, color: Color3, size: UDim2): 
 	UI.SetButtonColor(b, color)
 	UI.Interactive(b)
 	return b
+end
+
+-- Change the text of a button made by UI.Button.
+function UI.SetButtonText(b: GuiObject, text: string)
+	local label = b:FindFirstChild("Label")
+	if label and label:IsA("TextLabel") then
+		label.Text = text
+	end
 end
 
 -- Recolor a button made by UI.Button (gradient + outline).

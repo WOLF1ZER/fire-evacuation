@@ -143,7 +143,7 @@ local function drawShop()
 		local nextText = if maxed
 			then `{def.describe(level)}  •  MAXED!`
 			else `{def.describe(level)}  ➜  {def.describe(level + 1)}`
-		local desc = UI.Label(c, nextText, UDim2.new(0.55, -84, 0, 22), Color3.fromRGB(190, 205, 235), 20)
+		local desc = UI.Label(c, nextText, UDim2.new(0.55, -84, 0, 22), UI.White, 20)
 		desc.Position = UDim2.fromOffset(86, 32)
 		desc.TextXAlignment = Enum.TextXAlignment.Left
 		desc.Font = UI.BodyFont
@@ -290,7 +290,7 @@ local function drawSafety()
 		label.Position = UDim2.fromOffset(72, 0)
 		label.TextXAlignment = Enum.TextXAlignment.Left
 		if has then
-			local tip = UI.Label(c, entry.lesson.tip, UDim2.new(1, -74, 0, 32), Color3.fromRGB(215, 222, 240), 18)
+			local tip = UI.Label(c, entry.lesson.tip, UDim2.new(1, -74, 0, 32), UI.White, 18)
 			tip.Position = UDim2.fromOffset(72, 32)
 			tip.TextXAlignment = Enum.TextXAlignment.Left
 			tip.Font = UI.BodyFont
@@ -441,7 +441,7 @@ function MenuController.Start()
 	title.Position = UDim2.fromOffset(16, 6)
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.TextStrokeTransparency = 0.3
-	subtitle = UI.Label(header, "", UDim2.new(0.6, -20, 0, 20), Color3.fromRGB(235, 240, 255), 20)
+	subtitle = UI.Label(header, "", UDim2.new(0.6, -20, 0, 20), UI.White, 20)
 	subtitle.Position = UDim2.fromOffset(16, 46)
 	subtitle.TextXAlignment = Enum.TextXAlignment.Left
 	subtitle.Font = UI.BodyFont

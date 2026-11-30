@@ -522,7 +522,7 @@ function MinimapController.Start()
 	UI.Round(zoomButton)
 	zoomButton.Activated:Connect(function()
 		zoom = if zoom == ZOOM_NEAR then ZOOM_FAR else ZOOM_NEAR
-		zoomButton.Text = if zoom == ZOOM_NEAR then "🔍" else "🔎"
+		UI.SetButtonText(zoomButton, if zoom == ZOOM_NEAR then "🔍" else "🔎")
 	end)
 
 	local hint = Instance.new("TextLabel")
