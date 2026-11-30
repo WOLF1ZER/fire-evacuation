@@ -4,6 +4,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -275,26 +276,43 @@ function HUDController.Start()
 	hpText.ZIndex = 3
 	hpText.Parent = hp
 
+	-- Fill and trail keep the bar's rounded shape; UI.MaskFill hides the empty part
+	-- (shrinking a rounded frame pokes out of the border at low HP).
+	local trailGradient = UI.Gradient(trail, UI.White, UI.White)
+	local fillShown, fillTarget, trailShown = 1, 1, 1
+	local trailHoldUntil = 0
+	RunService.RenderStepped:Connect(function(dt: number)
+		if math.abs(fillShown - fillTarget) > 0.001 then
+			fillShown += (fillTarget - fillShown) * math.min(1, dt * 14)
+			UI.MaskFill(fillGradient, fillShown)
+		end
+		-- The white trail waits a moment after damage, then slides down (never below the fill)
+		local trailTarget = if os.clock() < trailHoldUntil then trailShown else fillShown
+		trailTarget = math.max(trailTarget, fillShown)
+		if math.abs(trailShown - trailTarget) > 0.001 then
+			trailShown += (trailTarget - trailShown) * math.min(1, dt * 5)
+			UI.MaskFill(trailGradient, trailShown)
+		end
+	end)
+	UI.MaskFill(fillGradient, 1)
+	UI.MaskFill(trailGradient, 1)
+
 	local lastHp = 100
 	local function refreshHp()
 		local exposure = (player:GetAttribute("Exposure") :: number?) or 0
 		local knocked = player:GetAttribute("KnockedOut") == true
 		local value = if knocked then 0 else math.clamp(100 - exposure, 0, 100)
 		local alpha = value / 100
-		local width = UDim2.new(alpha, -4 * alpha, 1, -4)
-		UI.Tween(fill, 0.15, { Size = width })
+		fillTarget = alpha
 		local color = if alpha > 0.6 then UI.Good elseif alpha > 0.3 then UI.Bad else UI.Danger
 		fillGradient.Color = ColorSequence.new(UI.Lighten(color, 0.35), color)
 		if value < lastHp - 0.5 then
 			-- Took damage: the trail waits a moment, then slides down; the bar shakes.
-			task.delay(0.35, function()
-				UI.Tween(trail, 0.5, { Size = width })
-			end)
+			trailHoldUntil = os.clock() + 0.35
 			hpStroke.Color = UI.Danger
 			hpStroke.Transparency = 0.1
 			UI.Pop(hpRow, 1.06)
 		else
-			trail.Size = width
 			hpStroke.Color = UI.White
 			hpStroke.Transparency = 0.7
 		end

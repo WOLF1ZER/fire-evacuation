@@ -233,6 +233,36 @@ function UI.CloseButton(parent: Instance, pixels: number): TextButton
 	return b
 end
 
+-- Shows only part of a full-size, rounded fill by making the rest transparent with its
+-- UIGradient. The fill keeps the exact rounded shape of its bar at every level, so it
+-- never pokes out of the border when it gets small (resizing a rounded frame does).
+--   horizontal (Rotation 0): visible from the left up to `amount`
+--   vertical (Rotation 90, fromBottom): visible from the bottom up to `amount`
+function UI.MaskFill(gradient: UIGradient, amount: number, fromBottom: boolean?)
+	local a = math.clamp(amount, 0, 1)
+	gradient.Rotation = if fromBottom then 90 else 0
+	if a <= 0.001 then
+		gradient.Transparency = NumberSequence.new(1)
+	elseif a >= 0.999 then
+		gradient.Transparency = NumberSequence.new(0)
+	elseif fromBottom then
+		local edge = 1 - a -- top-to-bottom: transparent above the edge
+		gradient.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(math.max(edge - 0.001, 0.0005), 1),
+			NumberSequenceKeypoint.new(edge, 0),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+	else
+		gradient.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(a, 0),
+			NumberSequenceKeypoint.new(math.min(a + 0.001, 0.9995), 1),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+	end
+end
+
 -- A thin progress bar; returns the fill frame (set its Size.X.Scale).
 function UI.Bar(parent: Instance, size: UDim2, color: Color3): (Frame, Frame)
 	local back = Instance.new("Frame")

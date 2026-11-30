@@ -7,6 +7,7 @@
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -79,10 +80,11 @@ function SprintController.Start()
 	frame.Parent = gui
 	UI.Round(frame)
 	local stroke = UI.Stroke(frame, UI.White, 2, 0.3)
+	-- Full-size rounded fill, inset inside the border; UI.MaskFill hides the empty part
+	-- (shrinking a rounded frame would poke out of the border when nearly empty).
 	local fill = Instance.new("Frame")
-	fill.AnchorPoint = Vector2.new(0, 1)
-	fill.Position = UDim2.fromScale(0, 1)
-	fill.Size = UDim2.fromScale(1, 1)
+	fill.Position = UDim2.fromOffset(3, 3)
+	fill.Size = UDim2.new(1, -6, 1, -6)
 	fill.BackgroundColor3 = UI.White
 	fill.BorderSizePixel = 0
 	fill.Parent = frame
@@ -95,10 +97,11 @@ function SprintController.Start()
 	keyHint.AnchorPoint = Vector2.new(0.5, 0)
 	keyHint.Position = UDim2.new(0.5, 0, 1, 4)
 
+	local shown, target = 1, 1
 	local function refresh()
 		local stamina = (player:GetAttribute("Stamina") :: number?) or Config.Sprint.MaxStamina
 		local alpha = math.clamp(stamina / Config.Sprint.MaxStamina, 0, 1)
-		TweenService:Create(fill, TweenInfo.new(0.2), { Size = UDim2.fromScale(1, alpha) }):Play()
+		target = alpha
 		local low = stamina < Config.Sprint.MinToStart
 		gradient.Color = if low
 			then ColorSequence.new(Color3.fromRGB(255, 120, 100), Color3.fromRGB(200, 40, 40))
@@ -110,6 +113,14 @@ function SprintController.Start()
 			UI.Pop(frame, 1.25) -- empty: little shake to say "rest first"
 		end
 	end
+	-- Smoothly move the visible level toward the target.
+	RunService.RenderStepped:Connect(function(dt: number)
+		if math.abs(shown - target) > 0.001 then
+			shown += (target - shown) * math.min(1, dt * 12)
+			UI.MaskFill(gradient, shown, true)
+		end
+	end)
+	UI.MaskFill(gradient, shown, true)
 	player:GetAttributeChangedSignal("Stamina"):Connect(refresh)
 	player:GetAttributeChangedSignal("Sprinting"):Connect(function()
 		refresh()
