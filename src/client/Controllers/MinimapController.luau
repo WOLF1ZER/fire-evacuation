@@ -1,5 +1,5 @@
 --!strict
--- Round minimap in the top-left corner (Roblox chat is moved to the bottom-right for it).
+-- Minimap (rounded square) in the top-left corner (Roblox chat is moved to the bottom-right for it).
 --
 --   * Centred on you and follows you; the fire core is always "up", the street "down"
 --     (like your view when you face the burning building).
@@ -373,16 +373,19 @@ function MinimapController.Start()
 	ring.Size = UDim2.fromOffset(SIZE, SIZE)
 	ring.BackgroundColor3 = UI.Darker
 	ring.Parent = holder
-	UI.Round(ring)
+	UI.Corner(ring, 18)
 	local ringStroke = UI.Stroke(ring, UI.White, 5)
 	UI.Gradient(ringStroke, Color3.fromRGB(255, 140, 60), Color3.fromRGB(60, 150, 235))
 
-	-- The map itself, clipped to a circle (CanvasGroup clips to its rounded corners)
-	local circle = Instance.new("CanvasGroup")
+	-- The map itself. Plain ClipsDescendants (rectangular) always works; a CanvasGroup
+	-- circle mask is skipped by Roblox on some devices/graphics levels, which made the
+	-- whole map spill out of its frame.
+	local circle = Instance.new("Frame")
 	circle.Size = UDim2.fromScale(1, 1)
 	circle.BackgroundColor3 = Color3.fromRGB(28, 30, 40)
+	circle.ClipsDescendants = true
 	circle.Parent = ring
-	UI.Round(circle)
+	UI.Corner(circle, 16)
 
 	world = Instance.new("Frame")
 	world.BackgroundTransparency = 1
