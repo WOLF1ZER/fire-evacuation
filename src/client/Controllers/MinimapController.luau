@@ -410,43 +410,51 @@ local function statusText(myZ: number): (string, Color3)
 		local front, thickness = waveFront()
 		if front and thickness then
 			if myZ < 0 then
-				return `{wave.icon} Passing… you're safe outside`, UI.Good
+				return "✅ You're safe outside", UI.Good
 			elseif myZ >= front and myZ <= front + thickness then
-				return if wave.element == "Fire" then "🔥 IN THE FIRE! SHELTER!" else "💨 IN SMOKE! CROUCH!",
-					UI.Danger
+				return if wave.element == "Fire" then "🔥 SHELTER NOW!" else "💨 CROUCH NOW!", UI.Danger
 			elseif myZ > front + thickness then
-				return `{wave.icon} Passed you ✓`, UI.Good
+				return "✅ Wave passed you", UI.Good
 			end
-			return `{wave.icon} {math.floor(myZ - front)} studs away!`,
+			return `{wave.icon} {math.floor(myZ - front)} studs away`,
 				if wave.element == "Fire" then UI.Danger else UI.Bad
 		end
 	elseif s.phase == "Calm" then
-		return "✅ All calm: rescue pets!", UI.Good
+		return "✅ Calm: rescue pets!", UI.Good
 	elseif s.phase == "Rebuild" then
 		return "🏗️ New building…", UI.Bad
 	end
 	return "", UI.Dark
 end
 
-local function pill(parent: Instance, size: UDim2): (TextLabel, UIGradient)
-	local p = Instance.new("TextLabel")
-	p.Size = size
-	p.BackgroundColor3 = UI.White
-	p.Font = UI.Font
-	p.TextScaled = true
-	p.TextColor3 = UI.White
-	p.TextStrokeTransparency = 0.5
-	p.Parent = parent
-	UI.Round(p)
-	local gradient = UI.Gradient(p, UI.Good, UI.Good)
-	UI.Stroke(p, UI.White, 2, 0.4)
+-- Status pill: coloured background + a separate white label (a UIGradient would tint the
+-- label's own text), fixed readable text size; grows taller for a second line.
+local function pill(parent: Instance, size: UDim2, textSize: number): (Frame, TextLabel, UIGradient)
+	local f = Instance.new("Frame")
+	f.Size = size
+	f.AutomaticSize = Enum.AutomaticSize.Y
+	f.BackgroundColor3 = UI.White
+	f.Parent = parent
+	UI.Corner(f, 13)
+	local gradient = UI.Gradient(f, UI.Good, UI.Good)
+	UI.Stroke(f, UI.White, 2, 0.4)
 	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 8)
-	pad.PaddingRight = UDim.new(0, 8)
-	pad.PaddingTop = UDim.new(0, 3)
-	pad.PaddingBottom = UDim.new(0, 3)
-	pad.Parent = p
-	return p, gradient
+	pad.PaddingLeft = UDim.new(0, 10)
+	pad.PaddingRight = UDim.new(0, 10)
+	pad.PaddingTop = UDim.new(0, 4)
+	pad.PaddingBottom = UDim.new(0, 4)
+	pad.Parent = f
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 0)
+	label.AutomaticSize = Enum.AutomaticSize.Y
+	label.Font = UI.Font
+	label.TextSize = textSize
+	label.TextWrapped = true
+	label.TextColor3 = UI.White
+	label.TextStrokeTransparency = 0.45
+	label.Parent = f
+	return f, label, gradient
 end
 
 -- Controller -----------------------------------------------------------------------------------
@@ -539,7 +547,7 @@ function MinimapController.Start()
 	hint.Parent = frame
 	UI.Round(hint)
 
-	local miniPill, miniPillGradient = pill(holder, UDim2.fromOffset(SIZE, 26))
+	local miniPill, miniPillText, miniPillGradient = pill(holder, UDim2.fromOffset(SIZE, 0), 14)
 	miniPill.Position = UDim2.fromOffset(0, SIZE + 8)
 
 	-- Big map ------------------------------------------------------------------------------------
@@ -612,7 +620,7 @@ function MinimapController.Start()
 	sideLayout.Padding = UDim.new(0, 6)
 	sideLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	sideLayout.Parent = side
-	local bigPill, bigPillGradient = pill(side, UDim2.new(1, 0, 0, 34))
+	local bigPill, bigPillText, bigPillGradient = pill(side, UDim2.new(1, 0, 0, 0), 16)
 	bigPill.ZIndex = 53
 	bigPill.LayoutOrder = 0
 	-- Legend: grouped rows, each a dark card with a round coloured icon and white text.
@@ -828,9 +836,9 @@ function MinimapController.Start()
 			end
 			local text, color = statusText(myZ)
 			local seq = ColorSequence.new(UI.Lighten(color, 0.2), UI.Darken(color, 0.15))
-			miniPill.Text = text
+			miniPillText.Text = text
 			miniPillGradient.Color = seq
-			bigPill.Text = text
+			bigPillText.Text = text
 			bigPillGradient.Color = seq
 		end
 	end)
