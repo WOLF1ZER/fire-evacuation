@@ -13,6 +13,7 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local CrouchPose = require(script.Parent.Parent.CrouchPose)
 local SlidePose = require(script.Parent.Parent.SlidePose)
 local UI = require(script.Parent.Parent.UI)
 
@@ -33,7 +34,37 @@ local function getHumanoid(): Humanoid?
 	return character and character:FindFirstChildOfClass("Humanoid")
 end
 
+-- A little puff of dust at the feet when you drop down.
+local function dustPuff()
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not (root and root:IsA("BasePart")) then
+		return
+	end
+	local a = Instance.new("Attachment")
+	a.Position = Vector3.new(0, -2.8, 0)
+	a.Parent = root
+	local e = Instance.new("ParticleEmitter")
+	e.Enabled = false
+	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	e.Color = ColorSequence.new(Color3.fromRGB(210, 205, 195))
+	e.Size = NumberSequence.new(0.6, 2.2)
+	e.Transparency = NumberSequence.new(0.4, 1)
+	e.Lifetime = NumberRange.new(0.35, 0.6)
+	e.Speed = NumberRange.new(4, 7)
+	e.SpreadAngle = Vector2.new(80, 10)
+	e.EmissionDirection = Enum.NormalId.Front
+	e.Parent = a
+	e:Emit(14)
+	e.EmissionDirection = Enum.NormalId.Back
+	e:Emit(14)
+	task.delay(1, function()
+		a:Destroy()
+	end)
+end
+
 local function apply()
+	CrouchPose.SetLocal(crouching)
 	local humanoid = getHumanoid()
 	if humanoid and not sliding then
 		TweenService:Create(humanoid, TweenInfo.new(0.2), {
@@ -59,6 +90,9 @@ local function setCrouch(value: boolean)
 	crouching = value
 	Remotes.SetCrouch:FireServer(crouching)
 	apply()
+	if crouching then
+		dustPuff()
+	end
 end
 
 local function canSlide(humanoid: Humanoid): boolean
@@ -165,6 +199,7 @@ local function onCharacter(character: Model)
 end
 
 function CrouchController.Start()
+	CrouchPose.Start()
 	ContextActionService:BindAction(ACTION, function(_, inputState)
 		if inputState == Enum.UserInputState.Begin and not sliding then
 			local humanoid = getHumanoid()

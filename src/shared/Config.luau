@@ -92,6 +92,18 @@ Config.Extinguisher = {
 -- Coins for unlocking a Safety Card (first time a good lesson happens).
 Config.LessonBonusCoins = 100
 
+-- Crouch pose (no uploaded animation needed; see client/CrouchPose.luau).
+Config.Crouch = {
+	BlendSpeed = 7, -- how fast the pose blends in/out (1/seconds)
+	HipDegrees = 70, -- thighs forward (R15)
+	KneeDegrees = 95, -- knees bend (R15)
+	DropFactor = 0.31, -- hip drop = leg length x this (keeps feet on the floor for R15)
+	LeanDegrees = 20, -- upper body leans forward
+	PelvisDegrees = 8,
+	HipDegreesR6 = 55, -- R6 has no knees: a deep squat instead
+	DropR6 = 0.9,
+}
+
 -- Slide: press crouch (C) while running to slide, then stay low.
 Config.Slide = {
 	Seconds = 0.7,

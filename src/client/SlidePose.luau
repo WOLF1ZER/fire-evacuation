@@ -3,6 +3,7 @@
 -- Works on most avatars (R6, R15 and custom rigs) without an uploaded animation:
 -- we find the Motor6D that connects the body to the HumanoidRootPart and override its
 -- Transform every frame in RunService.Stepped (which runs after animations are applied).
+-- CrouchPose asks IsActive() so it leaves the hips to us while a slide plays.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -26,6 +27,10 @@ local function rootMotor(character: Model): Motor6D?
 	return nil
 end
 
+function SlidePose.IsActive(character: Model): boolean
+	return active[character] ~= nil
+end
+
 function SlidePose.Play(character: Model?, seconds: number)
 	if not character then
 		return
@@ -39,7 +44,8 @@ function SlidePose.Play(character: Model?, seconds: number)
 	active[character] = token
 	local lean = math.rad(Config.Slide.LeanDegrees)
 	local drop = Config.Slide.Drop
-	local c0 = motor.C0
+	-- Rotate around the joint itself, using the root part's axes: T = rot0^-1 * pose * rot0
+	local rot0 = motor.C0.Rotation
 	local started = os.clock()
 	local conn: RBXScriptConnection
 	conn = RunService.Stepped:Connect(function()
@@ -53,12 +59,10 @@ function SlidePose.Play(character: Model?, seconds: number)
 		end
 		-- Ease in fast, hold, ease out at the end.
 		local k = math.min(1, alpha * 6) * math.min(1, (1 - alpha) * 5)
-		-- Rotation/offset in the root part's space (+X rotation = lean back), converted
-		-- into the joint's own space: Transform = C0^-1 * R * C0.
-		local pose = CFrame.new(0, -drop * k, 0) * CFrame.Angles(lean * k, 0, 0)
+		local pose = CFrame.new(0, -drop * k, 0) * CFrame.Angles(lean * k, 0, 0) -- +X = lean back
 		-- Set (not multiply): if no animation resets this joint every frame, multiplying
 		-- would keep adding up and spin the body.
-		motor.Transform = c0:Inverse() * pose * c0
+		motor.Transform = rot0:Inverse() * pose * rot0
 	end)
 end
 
