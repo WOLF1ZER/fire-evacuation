@@ -31,8 +31,13 @@ local WORLD_W, WORLD_H = 2 * X_HALF, Z_MAX - Z_MIN
 
 local SIZE = 190 -- minimap size in pixels (before screen scaling)
 local TOP = 6 -- distance from the top of the screen (below Roblox's top bar)
-local ZOOM_NEAR = SIZE / 200 -- pixels per stud: ~200 studs across
-local ZOOM_FAR = SIZE / WORLD_H -- the whole map fits
+-- Map content is drawn INSIDE the rounded frame, inset by this many pixels. Roblox clips
+-- children to a plain rectangle (not to rounded corners), so drawing up to the edge
+-- made the map poke out at the corners. 6px clears a 16px corner radius.
+local INSET = 6
+local VIEW = SIZE - 2 * INSET -- visible map area of the minimap
+local ZOOM_NEAR = VIEW / 200 -- pixels per stud: ~200 studs across
+local ZOOM_FAR = VIEW / WORLD_H -- the whole map fits
 
 local WALL = Color3.fromRGB(235, 235, 245)
 local FIRE_COLOR = Color3.fromRGB(255, 90, 30)
@@ -118,6 +123,19 @@ local function icon(parent: Instance, text: string, x: number, z: number, size: 
 end
 
 -- Views ------------------------------------------------------------------------------------------
+
+-- An invisible clipping area inset inside a rounded frame (see INSET).
+local function inset(frame: Frame): Frame
+	local inner = Instance.new("Frame")
+	inner.Name = "Inset"
+	inner.BackgroundTransparency = 1
+	inner.Position = UDim2.fromOffset(INSET, INSET)
+	inner.Size = UDim2.new(1, -2 * INSET, 1, -2 * INSET)
+	inner.ClipsDescendants = true
+	inner.ZIndex = frame.ZIndex
+	inner.Parent = frame
+	return inner
+end
 
 local function newView(clip: Frame, iconSize: number, dotScale: number, youInWorld: boolean): View
 	local world = Instance.new("Frame")
@@ -473,7 +491,7 @@ function MinimapController.Start()
 	clip.ClipsDescendants = true -- rectangular clipping works on every device
 	clip.Parent = frame
 	UI.Corner(clip, 16)
-	local mini = newView(clip, 12, 1, false)
+	local mini = newView(inset(clip), 12, 1, false)
 
 	-- Off-map wave arrow (minimap only)
 	local edgeArrow = Instance.new("TextLabel")
@@ -485,7 +503,7 @@ function MinimapController.Start()
 	edgeArrow.TextScaled = true
 	edgeArrow.Visible = false
 	edgeArrow.ZIndex = 11
-	edgeArrow.Parent = clip
+	edgeArrow.Parent = mini.clip
 	UI.Round(edgeArrow)
 
 	-- Click anywhere on the minimap to open the big map
@@ -566,11 +584,12 @@ function MinimapController.Start()
 	bigFrame.ZIndex = 52
 	bigFrame.Parent = area
 	UI.Corner(bigFrame, 14)
+	local bigInner = inset(bigFrame)
 	UI.Stroke(bigFrame, UI.White, 3, 0.3)
 	local aspect = Instance.new("UIAspectRatioConstraint")
 	aspect.AspectRatio = WORLD_W / WORLD_H
 	aspect.Parent = bigFrame
-	local big = newView(bigFrame, 20, 1.6, true)
+	local big = newView(bigInner, 20, 1.6, true)
 
 	-- Legend + status on the right side of the big map
 	local side = Instance.new("Frame")
@@ -671,16 +690,16 @@ function MinimapController.Start()
 		mini.world.Size = UDim2.fromOffset(wPx, hPx)
 		local me = toMap(myX, myZ)
 		local function axis(mapPx: number, mine: number): number
-			if mapPx <= SIZE then
-				return (SIZE - mapPx) / 2
+			if mapPx <= VIEW then
+				return (VIEW - mapPx) / 2
 			end
-			return math.clamp(SIZE / 2 - mine * mapPx, SIZE - mapPx, 0)
+			return math.clamp(VIEW / 2 - mine * mapPx, VIEW - mapPx, 0)
 		end
 		local offsetX, offsetY = axis(wPx, me.X), axis(hPx, me.Y)
 		mini.world.Position = UDim2.fromOffset(offsetX, offsetY)
 		mini.you.Position = UDim2.fromOffset(
-			math.clamp(offsetX + me.X * wPx, 8, SIZE - 8),
-			math.clamp(offsetY + me.Y * hPx, 8, SIZE - 8)
+			math.clamp(offsetX + me.X * wPx, 8, VIEW - 8),
+			math.clamp(offsetY + me.Y * hPx, 8, VIEW - 8)
 		)
 		mini.you.Rotation = heading
 		renderWave(mini)
@@ -688,7 +707,7 @@ function MinimapController.Start()
 		-- Wave front outside the frame? Point at it from the edge, with the distance.
 		local front = waveFront()
 		local frontY = if front then offsetY + toMap(0, front).Y * hPx else 0
-		if front and (frontY < 14 or frontY > SIZE - 14) then
+		if front and (frontY < 14 or frontY > VIEW - 14) then
 			local above = frontY < 14
 			edgeArrow.Text = `{if above then "▲" else "▼"} {math.floor(math.abs(myZ - front))}`
 			edgeArrow.Position = if above then UDim2.new(0.5, 0, 0, 14) else UDim2.new(0.5, 0, 1, -14)
