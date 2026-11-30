@@ -52,8 +52,8 @@ function UI.ButtonScale(): number
 	return math.clamp(height / 600, 0.8, 1)
 end
 
--- Sizes a popup window for the screen: almost full-screen on phones / small windows,
--- a centred window (capped at maxSize) on bigger screens.
+-- Sizes and places a popup window: large and centred (with top/bottom margins) on phones /
+-- small windows, a centred window (capped at maxSize) on bigger screens.
 function UI.ResponsiveWindow(window: GuiObject, maxSize: Vector2)
 	local limit = Instance.new("UISizeConstraint")
 	limit.MaxSize = maxSize
@@ -62,7 +62,15 @@ function UI.ResponsiveWindow(window: GuiObject, maxSize: Vector2)
 		local camera = workspace.CurrentCamera
 		local viewport = if camera then camera.ViewportSize else Vector2.new(1280, 800)
 		local small = viewport.X < 900 or viewport.Y < 560
-		window.Size = if small then UDim2.fromScale(0.92, 0.9) else UDim2.fromScale(0.55, 0.72)
+		window.AnchorPoint = Vector2.new(0.5, 0.5)
+		if small then
+			-- Centred with a clear gap at the top and bottom (thumbs, bottom controls).
+			window.Size = UDim2.fromScale(0.92, 0.84)
+			window.Position = UDim2.fromScale(0.5, 0.5)
+		else
+			window.Size = UDim2.fromScale(0.55, 0.72)
+			window.Position = UDim2.fromScale(0.5, 0.53)
+		end
 	end)
 end
 

@@ -297,6 +297,10 @@ function LeaderboardController.Start()
 	list.CanvasSize = UDim2.new()
 	list.ScrollBarThickness = 6
 	list.Parent = panel
+	local listPad = Instance.new("UIPadding")
+	listPad.PaddingTop = UDim.new(0, 4)
+	listPad.PaddingBottom = UDim.new(0, 16) -- room after the last row
+	listPad.Parent = list
 	local listLayout = Instance.new("UIListLayout")
 	listLayout.Padding = UDim.new(0, 6)
 	listLayout.SortOrder = Enum.SortOrder.LayoutOrder

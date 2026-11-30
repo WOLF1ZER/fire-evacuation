@@ -484,7 +484,7 @@ function MenuController.Start()
 	list.Parent = panel
 	local listPad = Instance.new("UIPadding")
 	listPad.PaddingTop = UDim.new(0, 4)
-	listPad.PaddingBottom = UDim.new(0, 8)
+	listPad.PaddingBottom = UDim.new(0, 16) -- room after the last card
 	listPad.Parent = list
 
 	-- Spin the pets in the Pet Index while it is open.
