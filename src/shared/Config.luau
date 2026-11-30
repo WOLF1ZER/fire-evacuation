@@ -3,6 +3,9 @@
 
 local Config = {}
 
+-- Shown on the loading screen and in the corner, so testers can say which build they played.
+Config.Version = "0.6-test"
+
 -- Maze ----------------------------------------------------------------------------
 -- The maze is generated from a grid. Cell (1,1) is next to the fire station.
 -- +Z points from the fire station (south) toward the fire core (north).

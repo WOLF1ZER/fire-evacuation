@@ -58,6 +58,9 @@ the element players fail at. The first 2 waves on a server are a fixed tutorial.
   per building as a backup. Leaderboard (Tab / 🏆): this server (leaderstats Rescued, Fires,
   Survived, Cards) and all-time top 10 (OrderedDataStore "TopRescued_v1" -> ReplicatedStorage
   attribute JSON). Roof over the maze (Config.Maze.Roof, CastShadow off). NOT playtested.
+- v0.6-test: custom loading screen (`src/first/LoadingScreen.client.luau` -> ReplicatedFirst),
+  Config.Version shown there and bottom-left, game icon `docs/branding/icon.png`,
+  how-to for content: `docs/ADDING_CONTENT.md`.
 - Best visuals need two Studio settings (not scriptable): Lighting.Technology = Future,
   MaterialService.Use2022Materials = true.
 - Walls/floors can still be swapped for real art via `ServerStorage.TileKit` overrides
@@ -104,6 +107,7 @@ src/server   (ServerScriptService.Server)
     InteractionService doors (hot/feel, shelter fire doors), elevators, extinguisher tool + refill
     UpgradeService     BuyUpgrade remote
     WaveService        cycle Calm -> Warning -> Wave (band sweep from +Z to Z=0) -> rebuild every N waves
+src/first    (ReplicatedFirst) LoadingScreen.client
 src/client   (StarterPlayerScripts.Client)
   UI.luau toolkit (gradients, strokes, Pop/Interactive animations, sounds)
   SlidePose.luau  procedural slide pose (root joint Transform in Stepped)

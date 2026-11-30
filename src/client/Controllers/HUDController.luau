@@ -166,6 +166,20 @@ function HUDController.Start()
 	end
 	placeTop()
 
+	-- Build version in the bottom-left corner (testers can report it)
+	local versionTag = Instance.new("TextLabel")
+	versionTag.BackgroundTransparency = 1
+	versionTag.AnchorPoint = Vector2.new(0, 1)
+	versionTag.Position = UDim2.new(0, 8, 1, -4)
+	versionTag.Size = UDim2.fromOffset(120, 14)
+	versionTag.Font = UI.Font
+	versionTag.TextSize = 12
+	versionTag.TextColor3 = Color3.new(1, 1, 1)
+	versionTag.TextTransparency = 0.5
+	versionTag.TextXAlignment = Enum.TextXAlignment.Left
+	versionTag.Text = `v{Config.Version}`
+	versionTag.Parent = gui
+
 	-- Wave banner ---------------------------------------------------------------------------
 	local banner = Instance.new("Frame")
 	banner.Name = "Banner"

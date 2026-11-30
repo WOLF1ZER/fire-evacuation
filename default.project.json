@@ -3,6 +3,13 @@
   "tree": {
     "$className": "DataModel",
 
+    "ReplicatedFirst": {
+      "$ignoreUnknownInstances": true,
+      "LoadingScreen": {
+        "$path": "src/first/LoadingScreen.client.luau"
+      }
+    },
+
     "ReplicatedStorage": {
       "$ignoreUnknownInstances": true,
       "Shared": {

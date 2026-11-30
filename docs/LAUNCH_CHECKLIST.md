@@ -33,13 +33,17 @@ No monetization yet (donations, game passes, etc. come later).
 
 ## 4. Creator Dashboard (create.roblox.com → your experience)
 - [ ] **Name and description:** short and kid-friendly, mention that it teaches fire safety.
-- [ ] **Icon** (512×512) and **thumbnails** (1920×1080): screenshots of the street, a
-      wave, the map. A good icon matters most for clicks.
+- [ ] **Icon**: ready at `docs/branding/icon.png` (512×512), upload it.
+- [ ] **Thumbnails** (1920×1080): screenshots of the street, a wave, the map
+      (in Studio: hide the HUD and press the screenshot button).
 - [ ] **Experience Questionnaire / Content Maturity:** required before it can be public.
       Answer honestly (fire, no blood, no realistic violence; "caught" = carried out).
 - [ ] **Audio:** only use sounds that are public or uploaded by you/Roblox (the defaults are
       built-in files, so they're fine).
 - [ ] **Access:** first set to **Friends / private** and invite a few testers; then **Public**.
+
+- [ ] Bump `Config.Version` for each new test build (shown on the loading screen and
+      bottom-left), so testers can tell you which build they played.
 
 ## 5. During the test
 - [ ] Watch **Analytics** in the Creator Dashboard: session length, retention, crashes.
