@@ -34,6 +34,7 @@ export type Cell = {
 	y: number,
 	open: PerDir<boolean>,
 	kind: CellKind,
+	propSide: Dir?, -- wall with furniture against it (pets stand away from it)
 }
 
 export type Maze = {
@@ -648,6 +649,7 @@ local function build(cells: { Cell }, theme: Themes.Theme): Maze
 			-- Furniture against one closed wall (never in the entrance room).
 			if cell ~= start and #closed > 0 and math.random() < TC.PropChance then
 				local side = table.remove(closed, 1) :: Dir
+				cell.propSide = side
 				MazeProps.Build(theme.props[math.random(1, #theme.props)], props, wallAnchor(cell, side))
 			end
 		end
@@ -755,6 +757,16 @@ end
 
 function MazeService.CellCenter(cell: Cell): Vector3
 	return cellCenter(cell.x, cell.y)
+end
+
+-- Where to stand in a room: the centre, moved away from the furniture wall if any.
+function MazeService.SpawnPoint(cell: Cell): Vector3
+	local centre = cellCenter(cell.x, cell.y)
+	local side = cell.propSide
+	if side then
+		return centre - WORLD_DIR[side] * 3.5
+	end
+	return centre
 end
 
 -- 0 = next to the station, 1 = next to the fire core.

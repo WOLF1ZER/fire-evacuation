@@ -68,16 +68,53 @@ local function publishLeft()
 	workspace:SetAttribute("PetsLeft", alive)
 end
 
+-- Pets alive in this building and where they stand (to keep them apart).
+local petSpots: { [Model]: Vector3 } = {}
+local MIN_GAP = 9 -- studs between pets
+local JITTER = 3 -- random offset around the spawn point
+
+local function distanceToNearestPet(position: Vector3): number
+	local best = math.huge
+	for _, spot in petSpots do
+		best = math.min(best, (Vector3.new(spot.X, 0, spot.Z) - Vector3.new(position.X, 0, position.Z)).Magnitude)
+	end
+	return best
+end
+
+-- A room without a pet if possible (random order), a spot at least MIN_GAP from other
+-- pets; on a very full server, the emptiest spot found.
+local function pickSpot(cells: { MazeService.Cell }): (MazeService.Cell, Vector3)
+	local order = table.clone(cells)
+	for i = #order, 2, -1 do
+		local j = math.random(1, i)
+		order[i], order[j] = order[j], order[i]
+	end
+	local bestCell, bestPos, bestGap = order[1], MazeService.CellCenter(order[1]), -1
+	for _, cell in order do
+		local centre = MazeService.SpawnPoint(cell) -- away from furniture
+		for _ = 1, 3 do
+			local candidate = centre + Vector3.new(math.random(-JITTER, JITTER), 1.4, math.random(-JITTER, JITTER))
+			local gap = distanceToNearestPet(candidate)
+			if gap >= MIN_GAP then
+				return cell, candidate
+			end
+			if gap > bestGap then
+				bestCell, bestPos, bestGap = cell, candidate, gap
+			end
+		end
+	end
+	return bestCell, bestPos
+end
+
 -- `forcedId`: respawn a specific pet (one that a caught player dropped).
 local function spawnOne(forcedId: string?)
 	local maze = MazeService.Get()
 	if not maze or #maze.normalCells == 0 then
 		return
 	end
-	local cell = maze.normalCells[math.random(1, #maze.normalCells)]
+	local cell, position = pickSpot(maze.normalCells)
 	local def = (forcedId and Pets.ById[forcedId]) or Pets.RollForDepth(MazeService.Depth(cell))
 	local color = Pets.RarityColors[def.rarity]
-	local position = MazeService.CellCenter(cell) + Vector3.new(math.random(-6, 6), 1.4, math.random(-6, 6))
 
 	-- The pet's 3D model ("Rig", animated on clients) + a glowing ring in its rarity color.
 	local pet = Instance.new("Model")
@@ -177,6 +214,10 @@ local function spawnOne(forcedId: string?)
 	end)
 
 	pet.Parent = getFolder()
+	petSpots[pet] = position
+	pet.Destroying:Connect(function()
+		petSpots[pet] = nil
+	end)
 	alive += 1
 	publishLeft()
 end
@@ -188,6 +229,7 @@ function PetService.Reset()
 		folder = nil
 	end
 	alive = 0
+	table.clear(petSpots)
 	local P = Config.Pets
 	local count = math.min(P.MaxPerBuilding, P.BasePerBuilding + P.PerPlayer * #Players:GetPlayers())
 	workspace:SetAttribute("PetsTotal", count)
