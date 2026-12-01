@@ -38,6 +38,14 @@ local topStore: OrderedDataStore? = nil
 local profiles: { [Player]: Profile } = {}
 local canSave: { [Player]: boolean } = {}
 
+-- Studio without "Enable Studio Access to API Services": retrying can never work.
+-- (Roblox words this error in more than one way.)
+local function isStudioNoApiAccess(err: unknown): boolean
+	local text = tostring(err)
+	return string.find(text, "StudioAccessToApisNotAllowed", 1, true) ~= nil
+		or string.find(text, "Studio access to APIs is not allowed", 1, true) ~= nil
+end
+
 local function defaultProfile(): Profile
 	return {
 		coins = 0,
@@ -141,7 +149,7 @@ local function load(player: Player)
 			end
 			warn(`[DataService] Load failed for {player.Name} (attempt {attempt}): {result}`)
 			-- Studio without "Enable Studio Access to API Services": retrying won't help.
-			if string.find(tostring(result), "StudioAccessToApisNotAllowed", 1, true) then
+			if isStudioNoApiAccess(result) then
 				break
 			end
 			task.wait(attempt)
@@ -208,10 +216,7 @@ local function publishTop()
 		return ordered:GetSortedAsync(false, 10):GetCurrentPage()
 	end)
 	if not ok then
-		if
-			string.find(tostring(page), "StudioAccessToApisNotAllowed", 1, true)
-			or string.find(tostring(page), "Studio access to APIs is not allowed", 1, true)
-		then
+		if isStudioNoApiAccess(page) then
 			-- Normal in Studio without API access: stop asking (saves only work when published).
 			topStore = nil
 			return
