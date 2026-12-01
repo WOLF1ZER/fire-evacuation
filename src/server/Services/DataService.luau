@@ -208,6 +208,14 @@ local function publishTop()
 		return ordered:GetSortedAsync(false, 10):GetCurrentPage()
 	end)
 	if not ok then
+		if
+			string.find(tostring(page), "StudioAccessToApisNotAllowed", 1, true)
+			or string.find(tostring(page), "Studio access to APIs is not allowed", 1, true)
+		then
+			-- Normal in Studio without API access: stop asking (saves only work when published).
+			topStore = nil
+			return
+		end
 		warn(`[DataService] Leaderboard read failed: {page}`)
 		return
 	end

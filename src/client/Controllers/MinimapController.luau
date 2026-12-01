@@ -563,8 +563,8 @@ function MinimapController.Start()
 
 	local bigPanel = UI.Panel(backdrop, "BigMap")
 	bigPanel.AnchorPoint = Vector2.new(0.5, 0.5)
-	-- Phones: centred with a gap top and bottom; big screens: 90% x 86%.
-	UI.ResponsiveWindow(bigPanel, Vector2.new(1600, 1000), UDim2.fromScale(0.9, 0.86))
+	bigPanel.Position = UDim2.fromScale(0.5, 0.5)
+	bigPanel.BackgroundTransparency = 0 -- solid: nothing shows through
 	bigPanel.ZIndex = 51
 
 	local title = UI.Label(bigPanel, "🗺️ MAP", UDim2.new(1, -80, 0, 34), UI.White, 32)
@@ -579,8 +579,7 @@ function MinimapController.Start()
 	-- Map area keeps the world's proportions, centred in the panel
 	local area = Instance.new("Frame")
 	area.BackgroundTransparency = 1
-	area.Position = UDim2.fromOffset(10, 50)
-	area.Size = UDim2.new(1, -230, 1, -66) -- 16px free at the bottom
+	-- (position and size are set by layoutBig below)
 	area.ZIndex = 52
 	area.Parent = bigPanel
 	local bigFrame = Instance.new("Frame")
@@ -607,9 +606,7 @@ function MinimapController.Start()
 	side.ScrollBarImageColor3 = UI.Muted
 	side.CanvasSize = UDim2.new()
 	side.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	side.AnchorPoint = Vector2.new(1, 0)
-	side.Position = UDim2.new(1, -12, 0, 54)
-	side.Size = UDim2.new(0, 200, 1, -72)
+	-- (position and size are set by layoutBig below)
 	side.ZIndex = 52
 	side.Parent = bigPanel
 	local sidePad = Instance.new("UIPadding")
@@ -723,6 +720,31 @@ function MinimapController.Start()
 			label.Parent = row
 		end
 	end
+	-- Window fits its content: [pad][map at its real proportions][gap][legend][pad],
+	-- centred, with a title row on top. Shrinks the map if the screen is too narrow.
+	local PAD, TITLE, GAP, LEGEND_W = 16, 54, 20, 210
+	local function layoutBig()
+		local camera = workspace.CurrentCamera
+		local viewport = if camera then camera.ViewportSize else Vector2.new(1280, 800)
+		local small = viewport.X < 900 or viewport.Y < 560
+		local maxH = viewport.Y * (if small then 0.84 else 0.86)
+		local maxW = viewport.X * (if small then 0.94 else 0.9)
+		local ratio = WORLD_W / WORLD_H
+		local mapH = maxH - TITLE - PAD
+		local mapW = mapH * ratio
+		local fixed = PAD + GAP + LEGEND_W + PAD
+		if mapW + fixed > maxW then
+			mapW = maxW - fixed
+			mapH = mapW / ratio
+		end
+		bigPanel.Size = UDim2.fromOffset(mapW + fixed, mapH + TITLE + PAD)
+		area.Position = UDim2.fromOffset(PAD, TITLE)
+		area.Size = UDim2.fromOffset(mapW, mapH)
+		side.Position = UDim2.fromOffset(PAD + mapW + GAP, TITLE)
+		side.Size = UDim2.fromOffset(LEGEND_W, mapH)
+	end
+	UI.OnResize(layoutBig)
+
 	local bigOpen = false
 	local function setBig(open: boolean)
 		bigOpen = open
