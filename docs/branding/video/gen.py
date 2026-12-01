@@ -115,7 +115,7 @@ def scene_title(t):  # 0..4.4
       <rect x="120" y="510" width="420" height="120" rx="26" fill="#ff6a1a" stroke="#ffffff" stroke-width="6"/>
       <text x="330" y="600" text-anchor="middle" font-family="DejaVu Sans" font-weight="bold" font-size="92" fill="#ffffff" letter-spacing="18">MAZE</text>
     </g>
-    <g opacity="{tag_a:.2f}"><rect x="120" y="680" width="1000" height="96" rx="24" fill="#141726" opacity="0.85"/>
+    <g opacity="{tag_a:.2f}"><rect x="120" y="680" width="1035" height="96" rx="24" fill="#141726" opacity="0.94"/>
     <text x="150" y="742" font-family="DejaVu Sans" font-weight="bold" font-size="44" fill="#ffffff">Rescue pets from the burning building!</text></g>
   </g>'''
 

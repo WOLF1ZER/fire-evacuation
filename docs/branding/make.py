@@ -119,7 +119,7 @@ t1 = f'''<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" view
   <text x="120" y="480" font-family="DejaVu Sans" font-weight="bold" font-size="150" fill="#ffcf3a" stroke="#7a2a00" stroke-width="6">RESCUE</text>
   <rect x="120" y="510" width="420" height="120" rx="26" fill="#ff6a1a" stroke="#ffffff" stroke-width="6"/>
   <text x="330" y="600" text-anchor="middle" font-family="DejaVu Sans" font-weight="bold" font-size="92" fill="#ffffff" letter-spacing="18">MAZE</text>
-  <rect x="120" y="680" width="1000" height="96" rx="24" fill="#141726" opacity="0.85"/>
+  <rect x="120" y="680" width="1035" height="96" rx="24" fill="#141726" opacity="0.94"/>
   <text x="150" y="742" font-family="DejaVu Sans" font-weight="bold" font-size="44" fill="#ffffff">Rescue pets from the burning building!</text>
 </svg>'''
 (OUT / "thumb1.svg").write_text(t1)
