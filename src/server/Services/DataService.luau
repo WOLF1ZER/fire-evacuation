@@ -46,6 +46,8 @@ local function isStudioNoApiAccess(err: unknown): boolean
 		or string.find(text, "Studio access to APIs is not allowed", 1, true) ~= nil
 end
 
+local toldAboutApiAccess = false
+
 local function defaultProfile(): Profile
 	return {
 		coins = 0,
@@ -147,11 +149,17 @@ local function load(player: Player)
 				loaded = true
 				break
 			end
-			warn(`[DataService] Load failed for {player.Name} (attempt {attempt}): {result}`)
 			-- Studio without "Enable Studio Access to API Services": retrying won't help.
 			if isStudioNoApiAccess(result) then
+				if not toldAboutApiAccess then
+					toldAboutApiAccess = true
+					warn(
+						"[DataService] Saving is OFF in this Studio test. To test saving: Game Settings > Security > Enable Studio Access to API Services."
+					)
+				end
 				break
 			end
+			warn(`[DataService] Load failed for {player.Name} (attempt {attempt}): {result}`)
 			task.wait(attempt)
 		end
 	end
