@@ -73,16 +73,47 @@ local function headshot(parent: Instance, userId: number, x: number)
 	UI.Round(img)
 end
 
-local function row(order: number, isMe: boolean): Frame
+-- Gold / silver / bronze frames for places 1-3.
+local PODIUM: { { color: Color3, dark: Color3 } } = {
+	{ color = Color3.fromRGB(255, 200, 50), dark = Color3.fromRGB(110, 80, 10) }, -- gold
+	{ color = Color3.fromRGB(210, 218, 230), dark = Color3.fromRGB(70, 78, 95) }, -- silver
+	{ color = Color3.fromRGB(215, 135, 65), dark = Color3.fromRGB(95, 50, 20) }, -- bronze
+}
+
+-- `place` is 1, 2, 3... (rows 1-3 get medal frames). Your own row gets a "YOU" tag.
+local function row(place: number, isMe: boolean): Frame
 	local f = Instance.new("Frame")
-	f.Size = UDim2.new(1, -10, 0, 44)
-	f.LayoutOrder = order
-	f.BackgroundColor3 = if isMe then Color3.fromRGB(70, 60, 25) else UI.Card
-	f.BackgroundTransparency = 0.1
+	f.Size = UDim2.new(1, -10, 0, if place <= 3 then 50 else 44)
+	f.LayoutOrder = place
+	f.BackgroundColor3 = UI.White
 	f.Parent = list
 	UI.Corner(f, 12)
+	local podium = PODIUM[place]
+	if podium then
+		UI.Gradient(f, podium.dark, UI.Darken(podium.dark, 0.45), 0)
+		UI.Stroke(f, podium.color, 3)
+	else
+		local base = if isMe then Color3.fromRGB(70, 60, 25) else UI.Card
+		UI.Gradient(f, base, UI.Darken(base, 0.15), 0)
+		if isMe then
+			UI.Stroke(f, GOLD, 2)
+		end
+	end
 	if isMe then
-		UI.Stroke(f, GOLD, 2)
+		local tag = Instance.new("TextLabel")
+		-- Inside the row (a tag hanging over the edge would be cropped by the list),
+		-- at the end of the name column.
+		tag.AnchorPoint = Vector2.new(1, 0.5)
+		tag.Position = UDim2.new(0.5, -6, 0.5, 0)
+		tag.Size = UDim2.fromOffset(38, 16)
+		tag.BackgroundColor3 = GOLD
+		tag.Font = UI.Font
+		tag.TextSize = 11
+		tag.TextColor3 = Color3.fromRGB(60, 35, 0)
+		tag.Text = "YOU"
+		tag.ZIndex = 3
+		tag.Parent = f
+		UI.Round(tag)
 	end
 	return f
 end
@@ -91,10 +122,10 @@ local function rank(parent: Instance, n: number)
 	local label = text(
 		parent,
 		MEDALS[n] or `#{n}`,
-		UDim2.fromOffset(40, 44),
+		UDim2.new(0, 40, 1, 0), -- fills the row height (podium rows are taller)
 		UDim2.fromOffset(4, 0),
 		UI.Muted,
-		if n <= 3 then 24 else 18
+		if n <= 3 then 28 else 18
 	)
 	label.TextXAlignment = Enum.TextXAlignment.Center
 end
@@ -143,7 +174,7 @@ local function drawServer()
 		local name = text(
 			r,
 			p.DisplayName,
-			UDim2.new(0.5, -90, 1, 0),
+			UDim2.new(0.5, if p == player then -138 else -90, 1, 0), -- room for the YOU tag
 			UDim2.fromOffset(86, 0),
 			if p == player then GOLD else UI.White
 		)
@@ -191,7 +222,7 @@ local function drawAllTime()
 		local name = text(
 			r,
 			tostring(entry.name),
-			UDim2.new(0.6, -90, 1, 0),
+			UDim2.new(0.5, if userId == player.UserId then -138 else -90, 1, 0), -- room for the YOU tag
 			UDim2.fromOffset(86, 0),
 			if userId == player.UserId then GOLD else UI.White
 		)
