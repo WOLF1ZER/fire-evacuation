@@ -565,13 +565,6 @@ function MinimapController.Start()
 	bigPanel.AnchorPoint = Vector2.new(0.5, 0.5)
 	bigPanel.Position = UDim2.fromScale(0.5, 0.5)
 	bigPanel.BackgroundTransparency = 0 -- solid: nothing shows through
-	-- A clearly visible outer border (the default panel outline is too faint on dark scenes)
-	local bigPanelStroke = bigPanel:FindFirstChildOfClass("UIStroke")
-	if bigPanelStroke then
-		bigPanelStroke.Color = Color3.fromRGB(255, 200, 90)
-		bigPanelStroke.Thickness = 3
-		bigPanelStroke.Transparency = 0.1
-	end
 	bigPanel.ZIndex = 51
 
 	local title = UI.Label(bigPanel, "🗺️ MAP", UDim2.new(1, -80, 0, 34), UI.White, 32)
@@ -606,27 +599,23 @@ function MinimapController.Start()
 	local big = newView(bigInner, 20, 1.6, true)
 
 	-- Legend + status on the right side of the big map
-	-- Legend card: its own box with a border, same top and height as the map frame.
-	local legendCard = Instance.new("Frame")
-	legendCard.BackgroundColor3 = Color3.fromRGB(28, 30, 40)
-	legendCard.ZIndex = 52
-	legendCard.Parent = bigPanel
-	UI.Corner(legendCard, 14)
-	UI.Stroke(legendCard, UI.White, 3, 0.3)
 	local side = Instance.new("ScrollingFrame") -- scrolls on small screens
-	side.Position = UDim2.fromOffset(10, 10)
-	side.Size = UDim2.new(1, -16, 1, -20)
 	side.BackgroundTransparency = 1
 	side.BorderSizePixel = 0
 	side.ScrollBarThickness = 4
 	side.ScrollBarImageColor3 = UI.Muted
 	side.CanvasSize = UDim2.new()
 	side.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	side.ZIndex = 53
-	side.Parent = legendCard
+	-- (position and size are set by layoutBig below)
+	side.ZIndex = 52
+	side.Parent = bigPanel
 	local sidePad = Instance.new("UIPadding")
-	sidePad.PaddingBottom = UDim.new(0, 12) -- room after the last legend row
-	sidePad.PaddingRight = UDim.new(0, 6) -- room for the scrollbar
+	-- Row outlines are drawn just OUTSIDE each row; the scrolling list crops anything
+	-- outside it, so leave room on every side or the outlines look cut off.
+	sidePad.PaddingTop = UDim.new(0, 4)
+	sidePad.PaddingLeft = UDim.new(0, 4)
+	sidePad.PaddingBottom = UDim.new(0, 12) -- + room after the last legend row
+	sidePad.PaddingRight = UDim.new(0, 10) -- + room for the scrollbar
 	sidePad.Parent = side
 	local sideLayout = Instance.new("UIListLayout")
 	sideLayout.Padding = UDim.new(0, 6)
@@ -737,7 +726,7 @@ function MinimapController.Start()
 	end
 	-- Window fits its content: [pad][map at its real proportions][gap][legend][pad],
 	-- centred, with a title row on top. Shrinks the map if the screen is too narrow.
-	local PAD, TITLE, GAP, LEGEND_W = 16, 54, 16, 230
+	local PAD, TITLE, GAP, LEGEND_W = 16, 54, 16, 224
 	local function layoutBig()
 		local camera = workspace.CurrentCamera
 		local viewport = if camera then camera.ViewportSize else Vector2.new(1280, 800)
@@ -755,8 +744,8 @@ function MinimapController.Start()
 		bigPanel.Size = UDim2.fromOffset(mapW + fixed, mapH + TITLE + PAD)
 		area.Position = UDim2.fromOffset(PAD, TITLE)
 		area.Size = UDim2.fromOffset(mapW, mapH)
-		legendCard.Position = UDim2.fromOffset(PAD + mapW + GAP, TITLE)
-		legendCard.Size = UDim2.fromOffset(LEGEND_W, mapH)
+		side.Position = UDim2.fromOffset(PAD + mapW + GAP, TITLE)
+		side.Size = UDim2.fromOffset(LEGEND_W, mapH)
 	end
 	UI.OnResize(layoutBig)
 
